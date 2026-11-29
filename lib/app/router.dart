@@ -1,0 +1,35 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../features/discover/discover_screen.dart';
+import '../features/home/home_screen.dart';
+import '../features/library/library_screen.dart';
+import '../features/settings/settings_screen.dart';
+import 'shell/aura_shell.dart';
+
+final auraRouter = GoRouter(
+  initialLocation: '/home',
+  routes: [
+    ShellRoute(
+      builder: (context, state, child) => AuraShell(child: child),
+      routes: [
+        GoRoute(path: '/home', name: 'home', pageBuilder: (context, state) => _page(state, const HomeScreen())),
+        GoRoute(path: '/discover', name: 'discover', pageBuilder: (context, state) => _page(state, const DiscoverScreen())),
+        GoRoute(path: '/library', name: 'library', pageBuilder: (context, state) => _page(state, LibraryScreen(initialCategory: state.uri.queryParameters['view']))),
+        GoRoute(path: '/profile', name: 'profile', pageBuilder: (context, state) => _page(state, const SettingsScreen())),
+      ],
+    ),
+  ],
+);
+
+CustomTransitionPage<void> _page(GoRouterState state, Widget child) =>
+    CustomTransitionPage<void>(
+      key: state.pageKey,
+      child: child,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+        child: child,
+      ),
+      transitionDuration: const Duration(milliseconds: 220),
+    );
