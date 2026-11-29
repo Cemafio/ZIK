@@ -129,8 +129,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               ? 'Finding your artists…'
                               : 'Your artists will appear here',
                           detail: _hasPermission
-                              ? 'AURA builds this collection from artist tags in your local music.'
-                              : 'Allow AURA to read your local music to discover its artists.',
+                              ? 'Hit Listener builds this collection from artist tags in your local music.'
+                              : 'Allow Hit Listener to read your local music to discover its artists.',
                           action: _hasPermission
                               ? 'Open library'
                               : 'Allow music access',
@@ -156,7 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               : 'Your top songs will appear here',
                           detail: _hasPermission
                               ? 'Songs you listen to will rise to the top.'
-                              : 'Allow AURA to read your local music to build your chart.',
+                              : 'Allow Hit Listener to read your local music to build your chart.',
                           action: _hasPermission
                               ? 'Open library'
                               : 'Allow music access',

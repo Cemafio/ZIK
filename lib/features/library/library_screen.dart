@@ -1264,7 +1264,7 @@ class _PinnedLibraryHeaderDelegate extends SliverPersistentHeaderDelegate {
           end: Alignment.bottomCenter,
           colors: [
             Colors.black.withValues(alpha: 1),
-            Colors.black.withValues(alpha: 6),
+            Colors.black.withValues(alpha: 0.8),
             Colors.black.withValues(alpha: 0.06),
           ],
           stops: const [0, 0.58, 1],

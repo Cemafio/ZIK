@@ -34,7 +34,7 @@ class AuraWordmark extends StatelessWidget {
       ),
       const SizedBox(width: 10),
       Text(
-        'AURA',
+        'HIT Listener',
         style: TextStyle(
           fontSize: compact ? 15 : 17,
           fontWeight: FontWeight.w800,
