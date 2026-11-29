@@ -141,20 +141,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'YOUR SPACE',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: AuraColors.highlight,
-                        letterSpacing: 2,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Settings',
-                      style: Theme.of(context).textTheme.headlineLarge,
-                    ),
-                    const SizedBox(height: 28),
+                    const _SettingsHeader(),
+                    const SizedBox(height: 30),
                     const _SectionTitle('Appearance'),
                     const SizedBox(height: 10),
                     _SettingsPanel(
@@ -601,13 +589,120 @@ class _SectionTitle extends StatelessWidget {
   final String title;
 
   @override
-  Widget build(BuildContext context) => Text(
-    title,
-    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-      color: AuraColors.highlight,
-      fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 2),
+    child: Row(
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+            color: AuraColors.highlight,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: AuraColors.accent.withValues(alpha: 0.38),
+                blurRadius: 8,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            color: AuraColors.highlight,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.25,
+          ),
+        ),
+      ],
     ),
   );
+}
+
+class _SettingsHeader extends StatelessWidget {
+  const _SettingsHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: palette.border),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark
+              ? [const Color(0xFF252039), const Color(0xFF151722)]
+              : [const Color(0xFFECE5FA), const Color(0xFFF8F6FC)],
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'YOUR SPACE',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AuraColors.highlight,
+                    letterSpacing: 1.8,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 9),
+                Text(
+                  'You',
+                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                    fontSize: 38,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  'Make AURA feel like yours.',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: palette.muted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [
+                  AuraColors.highlight,
+                  AuraColors.accent,
+                  AuraColors.blue,
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: AuraColors.accent.withValues(alpha: 0.3),
+                  blurRadius: 20,
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.person_rounded,
+              color: Colors.white,
+              size: 28,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SettingsPanel extends StatelessWidget {
@@ -618,7 +713,7 @@ class _SettingsPanel extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: AuraPalette.of(context).raisedSurface.withValues(alpha: 0.94),
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(22),
       border: Border.all(color: AuraPalette.of(context).border),
     ),
     child: child,

@@ -83,12 +83,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final wide = constraints.maxWidth >= 760;
-      final byId = {for (final track in _tracks) track.id: track};
-      final recentlyPlayed = _history.recentTrackIds
-          .map((id) => byId[id])
-          .whereType<LocalTrack>()
-          .toList(growable: false);
-      final recentlyAdded = _tracks.take(12).toList(growable: false);
+      final topArtists = _topArtists(_tracks, _history);
+      final topSongs = _topSongs(_tracks, _history);
       return CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
@@ -112,79 +108,118 @@ class _HomeScreenState extends State<HomeScreen> {
                           _ProfileButton(onTap: () => context.go('/profile')),
                         ],
                       ),
-                      const SizedBox(height: 42),
-                      Text(
-                        _greeting(),
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: AuraColors.highlight,
-                              letterSpacing: 2.2,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Settle into\nyour sound.',
-                        style: Theme.of(context).textTheme.headlineLarge
-                            ?.copyWith(fontSize: wide ? 48 : 40, height: 1.02),
-                      ),
-                      const SizedBox(height: 26),
-                      _FeaturedPanel(
-                        onExplore: () => context.go('/discover'),
-                        aspectRatio: wide ? 2.7 : 1.9,
-                      ),
+                      const SizedBox(height: 30),
+                      _HomeWelcome(wide: wide),
                       const SizedBox(height: 34),
-                      const SectionHeading('Pick up where you left off'),
-                      const SizedBox(height: 13),
-                      if (recentlyPlayed.isEmpty)
-                        _CollectionEmpty(
-                          icon: Icons.history_rounded,
-                          title: _loading
-                              ? 'Finding your local music…'
-                              : 'Your listening history starts here',
-                          detail: _hasPermission
-                              ? 'Played tracks will appear here.'
-                              : 'Allow AURA to read local music from your Library.',
-                          action: _hasPermission
-                              ? 'Open library'
-                              : 'Allow music access',
-                          onTap: () => context.go('/library'),
-                        )
-                      else
-                        _TrackRail(
-                          tracks: recentlyPlayed,
-                          onTap: (index) => _play(recentlyPlayed, index),
-                        ),
-                      const SizedBox(height: 32),
-                      const SectionHeading('Made yours'),
-                      const SizedBox(height: 13),
-                      _QuickLinks(
-                        onFavorites: () =>
-                            context.go('/library?view=Favorites'),
-                        onDiscover: () => context.go('/discover'),
+                      // _FeaturedPanel(
+                      //   onExplore: () => context.go('/discover'),
+                      //   aspectRatio: wide ? 2.7 : 1.9,
+                      // ),
+                      // const SizedBox(height: 34),
+                      SectionHeading(
+                        'Your top artists',
+                        action: 'All artists',
+                        onAction: () => context.go('/library?view=Artists'),
                       ),
-                      const SizedBox(height: 32),
-                      const SectionHeading('Recently added'),
-                      const SizedBox(height: 13),
-                      if (recentlyAdded.isEmpty)
+                      const SizedBox(height: 15),
+                      if (topArtists.isEmpty)
                         _CollectionEmpty(
-                          icon: Icons.library_music_outlined,
+                          icon: Icons.people_outline_rounded,
                           title: _loading
-                              ? 'Scanning your music…'
-                              : 'No recent music found',
+                              ? 'Finding your artists…'
+                              : 'Your artists will appear here',
                           detail: _hasPermission
-                              ? 'New files added to this device appear here first.'
-                              : 'Allow access to show music saved on this device.',
+                              ? 'AURA builds this collection from artist tags in your local music.'
+                              : 'Allow AURA to read your local music to discover its artists.',
                           action: _hasPermission
                               ? 'Open library'
                               : 'Allow music access',
                           onTap: () => context.go('/library'),
                         )
                       else
-                        _TrackRail(
-                          tracks: recentlyAdded,
-                          onTap: (index) => _play(recentlyAdded, index),
+                        _ArtistRail(
+                          artists: topArtists,
+                          onTap: (artist) => _play(artist.tracks, 0),
                         ),
+                      const SizedBox(height: 30),
+                      SectionHeading(
+                        'Your top songs',
+                        action: 'All songs',
+                        onAction: () => context.go('/library'),
+                      ),
+                      const SizedBox(height: 15),
+                      if (topSongs.isEmpty)
+                        _CollectionEmpty(
+                          icon: Icons.equalizer_rounded,
+                          title: _loading
+                              ? 'Finding your most played songs…'
+                              : 'Your top songs will appear here',
+                          detail: _hasPermission
+                              ? 'Songs you listen to will rise to the top.'
+                              : 'Allow AURA to read your local music to build your chart.',
+                          action: _hasPermission
+                              ? 'Open library'
+                              : 'Allow music access',
+                          onTap: () => context.go('/library'),
+                        )
+                      else
+                        _TopSongsList(
+                          tracks: topSongs,
+                          history: _history,
+                          onTap: (index) => _play(topSongs, index),
+                        ),
+                      const SizedBox(height: 34),
+                      // const SectionHeading('Pick up where you left off'),
+                      // const SizedBox(height: 13),
+                      // if (recentlyPlayed.isEmpty)
+                      //   _CollectionEmpty(
+                      //     icon: Icons.history_rounded,
+                      //     title: _loading
+                      //         ? 'Finding your local music…'
+                      //         : 'Your listening history starts here',
+                      //     detail: _hasPermission
+                      //         ? 'Played tracks will appear here.'
+                      //         : 'Allow AURA to read local music from your Library.',
+                      //     action: _hasPermission
+                      //         ? 'Open library'
+                      //         : 'Allow music access',
+                      //     onTap: () => context.go('/library'),
+                      //   )
+                      // else
+                      //   _TrackRail(
+                      //     tracks: recentlyPlayed,
+                      //     onTap: (index) => _play(recentlyPlayed, index),
+                      //   ),
+                      // const SizedBox(height: 32),
+                      // const SectionHeading('Made yours'),
+                      // const SizedBox(height: 13),
+                      // _QuickLinks(
+                      //   onFavorites: () =>
+                      //       context.go('/library?view=Favorites'),
+                      //   onDiscover: () => context.go('/discover'),
+                      // ),
+                      const SizedBox(height: 32),
+                      // const SectionHeading('Recently added'),
+                      // const SizedBox(height: 13),
+                      // if (recentlyAdded.isEmpty)
+                      //   _CollectionEmpty(
+                      //     icon: Icons.library_music_outlined,
+                      //     title: _loading
+                      //         ? 'Scanning your music…'
+                      //         : 'No recent music found',
+                      //     detail: _hasPermission
+                      //         ? 'New files added to this device appear here first.'
+                      //         : 'Allow access to show music saved on this device.',
+                      //     action: _hasPermission
+                      //         ? 'Open library'
+                      //         : 'Allow music access',
+                      //     onTap: () => context.go('/library'),
+                      //   )
+                      // else
+                      //   _TrackRail(
+                      //     tracks: recentlyAdded,
+                      //     onTap: (index) => _play(recentlyAdded, index),
+                      //   ),
                     ],
                   ),
                 ),
@@ -197,6 +232,87 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 }
 
+class _HomeWelcome extends StatelessWidget {
+  const _HomeWelcome({required this.wide});
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(wide ? 30 : 22, 24, 20, 24),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: palette.border),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark
+              ? [const Color(0xFF252039), const Color(0xFF151722)]
+              : [const Color(0xFFECE5FA), const Color(0xFFF8F6FC)],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -8,
+            top: -12,
+            child: Icon(
+              Icons.graphic_eq_rounded,
+              size: wide ? 112 : 88,
+              color: AuraColors.highlight.withValues(alpha: 0.16),
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: AuraColors.highlight,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Text(
+                    _greeting(),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: AuraColors.highlight,
+                      letterSpacing: 1.8,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 13),
+              Text(
+                'Settle into\nyour sound.',
+                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                  fontSize: wide ? 46 : 38,
+                  height: 1.02,
+                ),
+              ),
+              const SizedBox(height: 9),
+              Text(
+                'A little space for the music you love.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: palette.muted),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 String _greeting() {
   final hour = DateTime.now().hour;
   if (hour < 12) return 'GOOD MORNING';
@@ -204,6 +320,396 @@ String _greeting() {
   return 'GOOD EVENING';
 }
 
+List<_HomeArtist> _topArtists(
+  List<LocalTrack> tracks,
+  ListeningHistoryController history,
+) {
+  final groups = <String, List<LocalTrack>>{};
+  for (final track in tracks) {
+    final name = track.artist.trim();
+    if (name.isEmpty || name.toLowerCase() == 'unknown artist') continue;
+    groups.putIfAbsent(name.toLowerCase(), () => []).add(track);
+  }
+  final artists = groups.entries.map((entry) {
+    final artistTracks = entry.value
+      ..sort(
+        (a, b) => history.playCount(b.id).compareTo(history.playCount(a.id)),
+      );
+    final plays = artistTracks.fold<int>(
+      0,
+      (total, track) => total + history.playCount(track.id),
+    );
+    String? portrait;
+    for (final track in artistTracks) {
+      final path = track.artworkPath;
+      if (path != null && path.isNotEmpty) {
+        portrait = path;
+        break;
+      }
+    }
+    return _HomeArtist(
+      name: artistTracks.first.artist.trim(),
+      tracks: List.unmodifiable(artistTracks),
+      playCount: plays,
+      portraitPath: portrait,
+    );
+  }).toList();
+  artists.sort((a, b) {
+    final plays = b.playCount.compareTo(a.playCount);
+    if (plays != 0) return plays;
+    final trackCount = b.tracks.length.compareTo(a.tracks.length);
+    if (trackCount != 0) return trackCount;
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
+  return artists.take(10).toList(growable: false);
+}
+
+List<LocalTrack> _topSongs(
+  List<LocalTrack> tracks,
+  ListeningHistoryController history,
+) {
+  final playedTracks = tracks
+      .where((track) => history.playCount(track.id) > 0)
+      .toList();
+  playedTracks.sort((a, b) {
+    final plays = history.playCount(b.id).compareTo(history.playCount(a.id));
+    if (plays != 0) return plays;
+    return (b.dateAdded ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(
+      a.dateAdded ?? DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  });
+  return playedTracks.take(5).toList(growable: false);
+}
+
+class _HomeArtist {
+  const _HomeArtist({
+    required this.name,
+    required this.tracks,
+    required this.playCount,
+    required this.portraitPath,
+  });
+
+  final String name;
+  final List<LocalTrack> tracks;
+  final int playCount;
+  final String? portraitPath;
+}
+
+class _ArtistRail extends StatelessWidget {
+  const _ArtistRail({required this.artists, required this.onTap});
+
+  final List<_HomeArtist> artists;
+  final ValueChanged<_HomeArtist> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final cardWidth = width >= 760 ? 250.0 : 214.0;
+    return SizedBox(
+      height: 270,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: artists.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 14),
+        itemBuilder: (context, index) => _ArtistCard(
+          artist: artists[index],
+          rank: index + 1,
+          width: cardWidth,
+          onTap: () => onTap(artists[index]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArtistCard extends StatelessWidget {
+  const _ArtistCard({
+    required this.artist,
+    required this.rank,
+    required this.width,
+    required this.onTap,
+  });
+
+  final _HomeArtist artist;
+  final int rank;
+  final double width;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final portraitPath = artist.portraitPath;
+    return SizedBox(
+      width: width,
+      child: Material(
+        color: AuraPalette.of(context).raisedSurface,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (portraitPath == null)
+                const _ArtistPortraitFallback()
+              else
+                Image.file(
+                  File(portraitPath),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const _ArtistPortraitFallback(),
+                ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.32),
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.82),
+                    ],
+                    stops: const [0, 0.46, 1],
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 12,
+                left: 17,
+                child: Text(
+                  rank.toString().padLeft(2, '0'),
+                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                    color: Colors.white,
+                    fontSize: 42,
+                    fontWeight: FontWeight.w800,
+                    shadows: const [
+                      Shadow(color: Colors.black54, blurRadius: 12),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 18,
+                right: 12,
+                bottom: 16,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            artist.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  shadows: const [
+                                    Shadow(
+                                      color: Colors.black54,
+                                      blurRadius: 8,
+                                    ),
+                                  ],
+                                ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${artist.tracks.length} songs · ${artist.playCount} plays',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Colors.white.withValues(alpha: 0.8),
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.play_circle_fill_rounded,
+                      size: 42,
+                      color: Colors.white.withValues(alpha: 0.94),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArtistPortraitFallback extends StatelessWidget {
+  const _ArtistPortraitFallback();
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          AuraColors.accent.withValues(alpha: 0.62),
+          const Color(0xFF20232D),
+          const Color(0xFF11131B),
+        ],
+      ),
+    ),
+    child: Center(
+      child: Icon(
+        Icons.person_rounded,
+        size: 92,
+        color: Colors.white.withValues(alpha: 0.48),
+      ),
+    ),
+  );
+}
+
+class _TopSongsList extends StatelessWidget {
+  const _TopSongsList({
+    required this.tracks,
+    required this.history,
+    required this.onTap,
+  });
+
+  final List<LocalTrack> tracks;
+  final ListeningHistoryController history;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: palette.surface.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        children: [
+          for (var index = 0; index < tracks.length; index++) ...[
+            _TopSongRow(
+              track: tracks[index],
+              rank: index + 1,
+              plays: history.playCount(tracks[index].id),
+              onTap: () => onTap(index),
+            ),
+            if (index != tracks.length - 1)
+              Padding(
+                padding: const EdgeInsets.only(left: 70),
+                child: Divider(height: 1, color: palette.border),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TopSongRow extends StatelessWidget {
+  const _TopSongRow({
+    required this.track,
+    required this.rank,
+    required this.plays,
+    required this.onTap,
+  });
+
+  final LocalTrack track;
+  final int rank;
+  final int plays;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final artworkPath = track.artworkPath;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(15),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 30,
+                child: Text(
+                  '$rank',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: rank == 1 ? AuraColors.highlight : palette.muted,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(11),
+                child: SizedBox.square(
+                  dimension: 54,
+                  child: artworkPath == null || artworkPath.isEmpty
+                      ? const _TopSongArtworkFallback()
+                      : Image.file(
+                          File(artworkPath),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const _TopSongArtworkFallback(),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${track.artist} · $plays ${plays == 1 ? 'play' : 'plays'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: palette.muted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.play_arrow_rounded, color: palette.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TopSongArtworkFallback extends StatelessWidget {
+  const _TopSongArtworkFallback();
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(
+    color: Color(0xFF20232D),
+    child: Icon(Icons.music_note_rounded, color: Color(0xFFBBC1D4)),
+  );
+}
+
+// ignore: unused_element
 class _TrackRail extends StatelessWidget {
   const _TrackRail({required this.tracks, required this.onTap});
   final List<LocalTrack> tracks;
@@ -307,6 +813,7 @@ class _ProfileButton extends StatelessWidget {
   );
 }
 
+// ignore: unused_element
 class _FeaturedPanel extends StatelessWidget {
   const _FeaturedPanel({required this.onExplore, required this.aspectRatio});
   final VoidCallback onExplore;
@@ -510,6 +1017,7 @@ class _CollectionEmpty extends StatelessWidget {
   }
 }
 
+// ignore: unused_element
 class _QuickLinks extends StatelessWidget {
   const _QuickLinks({required this.onFavorites, required this.onDiscover});
   final VoidCallback onFavorites;
