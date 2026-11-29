@@ -330,21 +330,21 @@ class _DiscoverTrackRow extends StatelessWidget {
                   width: 48,
                   height: 48,
                   child: track.artworkPath == null
-                      ? ColoredBox(
-                          color: AuraPalette.of(context).surface,
+                      ? const ColoredBox(
+                          color: Color(0xFF20232D),
                           child: Icon(
                             Icons.music_note_rounded,
-                            color: AuraPalette.of(context).muted,
+                            color: Color(0xFFBBC1D4),
                           ),
                         )
                       : Image.file(
                           File(track.artworkPath!),
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => ColoredBox(
-                            color: AuraPalette.of(context).surface,
+                          errorBuilder: (_, _, _) => const ColoredBox(
+                            color: Color(0xFF20232D),
                             child: Icon(
                               Icons.music_note_rounded,
-                              color: AuraPalette.of(context).muted,
+                              color: Color(0xFFBBC1D4),
                             ),
                           ),
                         ),

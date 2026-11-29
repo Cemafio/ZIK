@@ -22,14 +22,16 @@ class AudioPlaybackController extends BaseAudioHandler {
   final StreamController<List<LocalTrack>> _queueChanges =
       StreamController<List<LocalTrack>>.broadcast();
   List<LocalTrack> _queue = const [];
+  int? _selectedTrackIndex;
   ConcatenatingAudioSource? _queueSource;
   Timer? _sleepTimer;
   Duration? _sleepTimerDuration;
 
   List<LocalTrack> get trackQueue => _queue;
+  int? get selectedTrackIndex => _selectedTrackIndex;
   Stream<List<LocalTrack>> get trackQueueStream => _queueChanges.stream;
   LocalTrack? get currentTrack {
-    final index = player.currentIndex;
+    final index = player.currentIndex ?? _selectedTrackIndex;
     return index != null && index >= 0 && index < _queue.length
         ? _queue[index]
         : null;
@@ -39,6 +41,7 @@ class AudioPlaybackController extends BaseAudioHandler {
 
   void _recordCurrentTrack(int? index) {
     if (index == null || index < 0 || index >= _queue.length) return;
+    _selectedTrackIndex = index;
     final track = _queue[index];
     mediaItem.add(_toMediaItem(track));
     unawaited(
@@ -54,6 +57,7 @@ class AudioPlaybackController extends BaseAudioHandler {
   Future<void> playQueue(List<LocalTrack> tracks, int index) async {
     if (tracks.isEmpty || index < 0 || index >= tracks.length) return;
     _queue = List.unmodifiable(tracks);
+    _selectedTrackIndex = index;
     _queueChanges.add(_queue);
     queue.add(_queue.map(_toMediaItem).toList(growable: false));
     final source = ConcatenatingAudioSource(
@@ -145,10 +149,16 @@ class AudioPlaybackController extends BaseAudioHandler {
     if (newIndex > oldIndex) newIndex -= 1;
     newIndex = newIndex.clamp(0, _queue.length - 1);
     if (oldIndex == newIndex) return;
+    final activeTrackId = currentTrack?.id;
     final updated = [..._queue];
     final track = updated.removeAt(oldIndex);
     updated.insert(newIndex, track);
     _queue = List.unmodifiable(updated);
+    if (activeTrackId != null) {
+      _selectedTrackIndex = updated.indexWhere(
+        (queuedTrack) => queuedTrack.id == activeTrackId,
+      );
+    }
     _queueChanges.add(_queue);
     await source.move(oldIndex, newIndex);
     queue.add(_queue.map(_toMediaItem).toList(growable: false));
@@ -157,10 +167,17 @@ class AudioPlaybackController extends BaseAudioHandler {
   Future<void> removeQueueIndex(int index) async {
     final source = _queueSource;
     if (source == null || index < 0 || index >= _queue.length) return;
-    if (index == player.currentIndex) return;
+    final activeIndex = player.currentIndex ?? _selectedTrackIndex;
+    if (index == activeIndex) return;
+    final activeTrackId = currentTrack?.id;
     await source.removeAt(index);
     final updated = [..._queue]..removeAt(index);
     _queue = List.unmodifiable(updated);
+    if (activeTrackId != null) {
+      _selectedTrackIndex = updated.indexWhere(
+        (queuedTrack) => queuedTrack.id == activeTrackId,
+      );
+    }
     _queueChanges.add(_queue);
     queue.add(_queue.map(_toMediaItem).toList(growable: false));
   }
@@ -174,7 +191,7 @@ class AudioPlaybackController extends BaseAudioHandler {
   }
 
   Future<void> clearUpcoming() async {
-    final currentIndex = player.currentIndex;
+    final currentIndex = player.currentIndex ?? _selectedTrackIndex;
     if (currentIndex == null) return;
     for (var index = _queue.length - 1; index > currentIndex; index--) {
       await removeQueueIndex(index);
