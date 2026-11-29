@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../features/discover/discover_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/library/library_screen.dart';
+import '../features/player/now_playing_screen.dart';
 import '../features/settings/settings_screen.dart';
 import 'shell/aura_shell.dart';
 
@@ -13,11 +14,35 @@ final auraRouter = GoRouter(
     ShellRoute(
       builder: (context, state, child) => AuraShell(child: child),
       routes: [
-        GoRoute(path: '/home', name: 'home', pageBuilder: (context, state) => _page(state, const HomeScreen())),
-        GoRoute(path: '/discover', name: 'discover', pageBuilder: (context, state) => _page(state, const DiscoverScreen())),
-        GoRoute(path: '/library', name: 'library', pageBuilder: (context, state) => _page(state, LibraryScreen(initialCategory: state.uri.queryParameters['view']))),
-        GoRoute(path: '/profile', name: 'profile', pageBuilder: (context, state) => _page(state, const SettingsScreen())),
+        GoRoute(
+          path: '/home',
+          name: 'home',
+          pageBuilder: (context, state) => _page(state, const HomeScreen()),
+        ),
+        GoRoute(
+          path: '/discover',
+          name: 'discover',
+          pageBuilder: (context, state) => _page(state, const DiscoverScreen()),
+        ),
+        GoRoute(
+          path: '/library',
+          name: 'library',
+          pageBuilder: (context, state) => _page(
+            state,
+            LibraryScreen(initialCategory: state.uri.queryParameters['view']),
+          ),
+        ),
+        GoRoute(
+          path: '/profile',
+          name: 'profile',
+          pageBuilder: (context, state) => _page(state, const SettingsScreen()),
+        ),
       ],
+    ),
+    GoRoute(
+      path: '/now-playing',
+      name: 'now-playing',
+      pageBuilder: (context, state) => _page(state, const NowPlayingScreen()),
     ),
   ],
 );
@@ -28,8 +53,11 @@ CustomTransitionPage<void> _page(GoRouterState state, Widget child) =>
       child: child,
       transitionsBuilder: (context, animation, secondaryAnimation, child) =>
           FadeTransition(
-        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-        child: child,
-      ),
+            opacity: CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutCubic,
+            ),
+            child: child,
+          ),
       transitionDuration: const Duration(milliseconds: 220),
     );

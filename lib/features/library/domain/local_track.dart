@@ -6,6 +6,8 @@ class LocalTrack {
     required this.album,
     required this.duration,
     required this.path,
+    this.genre,
+    this.dateAdded,
     this.artworkPath,
   });
 
@@ -15,5 +17,7 @@ class LocalTrack {
   final String album;
   final Duration duration;
   final String path;
+  final String? genre;
+  final DateTime? dateAdded;
   final String? artworkPath;
 }

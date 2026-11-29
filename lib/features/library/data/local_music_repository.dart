@@ -69,6 +69,13 @@ class LocalMusicRepository {
               ),
               duration: Duration(milliseconds: row['duration'] as int? ?? 0),
               path: row['path'] as String,
+              genre: row['genre'] as String?,
+              dateAdded: switch (row['dateAdded']) {
+                final int seconds => DateTime.fromMillisecondsSinceEpoch(
+                  seconds * 1000,
+                ),
+                _ => null,
+              },
               artworkPath: row['artworkPath'] as String?,
             ),
           )

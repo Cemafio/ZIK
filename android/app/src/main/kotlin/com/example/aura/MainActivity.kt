@@ -1,12 +1,12 @@
 package com.example.aura
 
 import android.provider.MediaStore
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
     private val audioQueryExecutor = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -38,6 +38,7 @@ class MainActivity : FlutterActivity() {
 
     private fun queryLocalAudio(): List<Map<String, Any?>> {
         val artworkByAlbumId = mutableMapOf<Long, String>()
+        val genresByTrackId = mutableMapOf<Long, MutableSet<String>>()
         contentResolver.query(
             MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.Audio.Albums._ID, MediaStore.Audio.Albums.ALBUM_ART),
@@ -55,6 +56,45 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        contentResolver.query(
+            MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Audio.Genres._ID, MediaStore.Audio.Genres.NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndex(MediaStore.Audio.Genres._ID)
+            val nameColumn = cursor.getColumnIndex(MediaStore.Audio.Genres.NAME)
+            if (idColumn >= 0 && nameColumn >= 0) {
+                while (cursor.moveToNext()) {
+                    val genreId = cursor.getLong(idColumn)
+                    val name = cursor.getString(nameColumn)?.trim().orEmpty()
+                    if (name.isEmpty()) continue
+                    val membersUri = MediaStore.Audio.Genres.Members.getContentUri(
+                        "external",
+                        genreId,
+                    )
+                    contentResolver.query(
+                        membersUri,
+                        arrayOf(MediaStore.Audio.Genres.Members.AUDIO_ID),
+                        null,
+                        null,
+                        null,
+                    )?.use { members ->
+                        val audioIdColumn = members.getColumnIndex(
+                            MediaStore.Audio.Genres.Members.AUDIO_ID,
+                        )
+                        if (audioIdColumn >= 0) {
+                            while (members.moveToNext()) {
+                                val trackId = members.getLong(audioIdColumn)
+                                genresByTrackId.getOrPut(trackId) { mutableSetOf() }.add(name)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
@@ -62,6 +102,7 @@ class MainActivity : FlutterActivity() {
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.ALBUM_ID,
         )
@@ -71,7 +112,7 @@ class MainActivity : FlutterActivity() {
             projection,
             "${MediaStore.Audio.Media.DATA} IS NOT NULL AND ${MediaStore.Audio.Media.DATA} != ''",
             null,
-            "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
+            "${MediaStore.Audio.Media.DATE_ADDED} DESC, ${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
         )?.use { cursor ->
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val titleColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
@@ -79,6 +120,7 @@ class MainActivity : FlutterActivity() {
             val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val dataColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
 
@@ -93,6 +135,8 @@ class MainActivity : FlutterActivity() {
                         "artist" to cursor.getString(artistColumn).orEmpty(),
                         "album" to cursor.getString(albumColumn).orEmpty(),
                         "duration" to cursor.getLong(durationColumn),
+                        "dateAdded" to cursor.getLong(dateAddedColumn),
+                        "genre" to genresByTrackId[id]?.joinToString(", "),
                         "path" to path,
                         "artworkPath" to artworkByAlbumId[albumId],
                     ),

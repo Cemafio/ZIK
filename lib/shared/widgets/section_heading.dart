@@ -9,10 +9,11 @@ class SectionHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-        children: [
-          Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
-          if (action != null)
-            TextButton(onPressed: onAction, child: Text(action!)),
-        ],
-      );
+    children: [
+      Expanded(
+        child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+      ),
+      if (action != null) TextButton(onPressed: onAction, child: Text(action!)),
+    ],
+  );
 }

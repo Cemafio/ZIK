@@ -1,13 +1,18 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme/aura_theme.dart';
 import 'data/local_music_repository.dart';
+import 'data/favorites_controller.dart';
+import 'data/playlist_controller.dart';
 import 'domain/local_track.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../player/audio_playback_controller.dart';
+import 'package:just_audio/just_audio.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({this.initialCategory, super.key});
@@ -21,6 +26,8 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
   final _searchController = TextEditingController();
   final _repository = LocalMusicRepository();
+  final _favorites = FavoritesController.instance;
+  final _playlistController = PlaylistController.instance;
   String _query = '';
   late String _category;
   bool _permissionChecked = false;
@@ -44,6 +51,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _category = _categories.contains(widget.initialCategory)
         ? widget.initialCategory!
         : 'Songs';
+    _favorites.addListener(_onFavoritesChanged);
+    _playlistController.addListener(_onFavoritesChanged);
+    unawaited(_favorites.load());
+    unawaited(_playlistController.load());
     unawaited(_checkExistingPermission());
   }
 
@@ -59,8 +70,281 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   void dispose() {
+    _favorites.removeListener(_onFavoritesChanged);
+    _playlistController.removeListener(_onFavoritesChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onFavoritesChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleFavorite(LocalTrack track) async {
+    try {
+      await _favorites.toggle(track.id);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update favorites: $error')),
+      );
+    }
+  }
+
+  Future<void> _createPlaylist() async {
+    final name = await _playlistNameDialog(title: 'Create playlist');
+    if (!mounted || name == null || name.trim().isEmpty) return;
+    try {
+      await _playlistController.create(name);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save the playlist.')),
+      );
+    }
+  }
+
+  Future<void> _renamePlaylist(UserPlaylist playlist) async {
+    final name = await _playlistNameDialog(
+      title: 'Rename playlist',
+      initialValue: playlist.name,
+    );
+    if (!mounted || name == null || name.trim().isEmpty) return;
+    try {
+      await _playlistController.rename(playlist.id, name);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not rename the playlist.')),
+      );
+    }
+  }
+
+  Future<String?> _playlistNameDialog({
+    required String title,
+    String initialValue = '',
+  }) async {
+    return showDialog<String>(
+      context: context,
+      builder: (_) =>
+          _PlaylistNameDialog(title: title, initialValue: initialValue),
+    );
+  }
+
+  Future<void> _addToPlaylist(LocalTrack track) async {
+    final playlists = _playlistController.playlists;
+    if (playlists.isEmpty) {
+      await _createPlaylist();
+      if (_playlistController.playlists.isEmpty) return;
+    }
+    if (!mounted) return;
+    final selected = await showModalBottomSheet<UserPlaylist>(
+      context: context,
+      backgroundColor: AuraPalette.of(context).surface,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('Add to playlist')),
+            for (final playlist in _playlistController.playlists)
+              ListTile(
+                leading: const Icon(Icons.queue_music_rounded),
+                title: Text(playlist.name),
+                subtitle: Text('${playlist.trackIds.length} songs'),
+                onTap: () => Navigator.pop(context, playlist),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selected != null) {
+      await _playlistController.addTrack(selected.id, track.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Added to ${selected.name}')));
+    }
+  }
+
+  Future<void> _showTrackPicker(
+    BuildContext parentContext,
+    UserPlaylist playlist,
+  ) async {
+    final selected = <int>{};
+    final candidates = _tracks
+        .where((track) => !playlist.trackIds.contains(track.id))
+        .toList(growable: false);
+    await showModalBottomSheet<void>(
+      context: parentContext,
+      backgroundColor: AuraPalette.of(parentContext).surface,
+      isScrollControlled: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.78,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Add songs to ${playlist.name}',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                      Text('${selected.length} selected'),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: candidates.isEmpty
+                      ? const Center(
+                          child: Text('All local songs are in this playlist.'),
+                        )
+                      : ListView.builder(
+                          itemCount: candidates.length,
+                          itemBuilder: (context, index) {
+                            final track = candidates[index];
+                            return CheckboxListTile(
+                              value: selected.contains(track.id),
+                              onChanged: (value) => setSheetState(() {
+                                if (value == true) {
+                                  selected.add(track.id);
+                                } else {
+                                  selected.remove(track.id);
+                                }
+                              }),
+                              title: Text(track.title),
+                              subtitle: Text(track.artist),
+                              secondary: const Icon(Icons.music_note_rounded),
+                            );
+                          },
+                        ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: selected.isEmpty
+                          ? null
+                          : () async {
+                              for (final trackId in selected) {
+                                await _playlistController.addTrack(
+                                  playlist.id,
+                                  trackId,
+                                );
+                              }
+                              if (context.mounted) Navigator.pop(context);
+                            },
+                      child: Text('Add ${selected.length} songs'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openPlaylist(UserPlaylist playlist) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AuraPalette.of(context).surface,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * 0.72,
+          child: AnimatedBuilder(
+            animation: _playlistController,
+            builder: (context, _) {
+              final current = _playlistController.playlists
+                  .where((item) => item.id == playlist.id)
+                  .firstOrNull;
+              if (current == null) return const SizedBox.shrink();
+              final byId = {for (final track in _tracks) track.id: track};
+              final tracks = current.trackIds
+                  .map((id) => byId[id])
+                  .whereType<LocalTrack>()
+                  .toList(growable: false);
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            current.name,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Add songs',
+                          onPressed: () =>
+                              _showTrackPicker(sheetContext, current),
+                          icon: const Icon(Icons.add_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: tracks.isEmpty
+                        ? const Center(
+                            child: Text('Add songs from your library.'),
+                          )
+                        : ReorderableListView.builder(
+                            itemCount: tracks.length,
+                            onReorder: (oldIndex, newIndex) =>
+                                _playlistController.reorder(
+                                  current.id,
+                                  oldIndex,
+                                  newIndex,
+                                ),
+                            itemBuilder: (context, index) {
+                              final track = tracks[index];
+                              return ListTile(
+                                key: ValueKey(track.id),
+                                leading: const Icon(Icons.drag_handle_rounded),
+                                title: Text(track.title),
+                                subtitle: Text(track.artist),
+                                onTap: () {
+                                  Navigator.pop(sheetContext);
+                                  _playTracks(tracks, index);
+                                },
+                                trailing: IconButton(
+                                  tooltip: 'Remove song',
+                                  onPressed: () => _playlistController
+                                      .removeTrack(current.id, track.id),
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  if (tracks.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          _playTracks(tracks, 0);
+                        },
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: const Text('Play playlist'),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _checkExistingPermission() async {
@@ -135,8 +419,36 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
+  Future<void> _playTracks(List<LocalTrack> tracks, int index) async {
+    try {
+      await AudioPlaybackController.instance.playQueue(tracks, index);
+      if (mounted) await context.push('/now-playing');
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not play this track: $error')),
+      );
+    }
+  }
+
+  Future<void> _playNext(LocalTrack track) async {
+    try {
+      await AudioPlaybackController.instance.playNext(track);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Added ${track.title} to play next')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not queue this track: $error')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 760;
     final query = _query.trim().toLowerCase();
     final matchingTracks = _tracks
@@ -149,6 +461,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
         .toList(growable: false);
     final albums = _groupTracks(matchingTracks, (track) => track.album);
     final artists = _groupTracks(matchingTracks, (track) => track.artist);
+    final favoriteTracks = matchingTracks
+        .where((track) => _favorites.contains(track.id))
+        .toList(growable: false);
 
     return CustomScrollView(
       slivers: [
@@ -196,8 +511,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             onPressed: _loading ? null : _scan,
                             icon: const Icon(Icons.refresh_rounded),
                             style: IconButton.styleFrom(
-                              backgroundColor: Colors.white.withValues(
+                              backgroundColor: palette.overlay.withValues(
                                 alpha: 0.06,
+                              ),
+                            ),
+                          ),
+                        if (_category == 'Playlists')
+                          IconButton.filledTonal(
+                            tooltip: 'Create playlist',
+                            onPressed: _createPlaylist,
+                            icon: const Icon(Icons.add_rounded),
+                            style: IconButton.styleFrom(
+                              backgroundColor: AuraColors.accent.withValues(
+                                alpha: 0.18,
                               ),
                             ),
                           ),
@@ -292,6 +618,41 @@ class _LibraryScreenState extends State<LibraryScreen> {
           _buildCollectionList(albums, isAlbum: true)
         else if (_category == 'Artists')
           _buildCollectionList(artists, isAlbum: false)
+        else if (_category == 'Folders')
+          _buildCollectionList(
+            _groupTracks(
+              matchingTracks,
+              (track) => File(track.path).parent.path,
+            ),
+            isAlbum: false,
+          )
+        else if (_category == 'Playlists')
+          _buildPlaylistList()
+        else if (_category == 'Favorites' && favoriteTracks.isNotEmpty)
+          _buildTrackList(favoriteTracks)
+        else if (_category == 'Favorites')
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _LibraryMessage(
+              icon: Icons.favorite_border_rounded,
+              title: _query.isEmpty
+                  ? 'No favorites yet'
+                  : 'No matching favorites',
+              detail: _query.isEmpty
+                  ? 'Tap the heart beside any song to save it here.'
+                  : 'Try another search in your favorite tracks.',
+              action: _query.isEmpty ? 'Browse songs' : 'Clear search',
+              onAction: () {
+                if (_query.isEmpty) {
+                  setState(() => _category = 'Songs');
+                  context.go('/library');
+                } else {
+                  _searchController.clear();
+                  setState(() => _query = '');
+                }
+              },
+            ),
+          )
         else
           SliverFillRemaining(
             hasScrollBody: false,
@@ -332,11 +693,128 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
       );
     }
+    final player = AudioPlaybackController.instance;
+    return StreamBuilder<int?>(
+      stream: player.player.currentIndexStream,
+      initialData: player.player.currentIndex,
+      builder: (context, indexSnapshot) {
+        final index = indexSnapshot.data;
+        final current =
+            index != null && index >= 0 && index < player.trackQueue.length
+            ? player.trackQueue[index]
+            : null;
+        return StreamBuilder<PlayerState>(
+          stream: player.player.playerStateStream,
+          initialData: player.player.playerState,
+          builder: (context, stateSnapshot) => SliverPadding(
+            padding: const EdgeInsets.fromLTRB(24, 5, 24, 32),
+            sliver: SliverList.builder(
+              itemCount: tracks.length,
+              itemBuilder: (context, index) => _TrackTile(
+                track: tracks[index],
+                onTap: () => _playTracks(tracks, index),
+                isCurrent: tracks[index].id == current?.id,
+                isPlaying:
+                    stateSnapshot.data?.playing == true &&
+                    tracks[index].id == current?.id,
+                isFavorite: _favorites.contains(tracks[index].id),
+                onToggleFavorite: () => _toggleFavorite(tracks[index]),
+                onAddToPlaylist: () => _addToPlaylist(tracks[index]),
+                onPlayNext: () => _playNext(tracks[index]),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPlaylistList() {
+    final playlists = _playlistController.playlists
+        .where(
+          (playlist) =>
+              playlist.name.toLowerCase().contains(_query.trim().toLowerCase()),
+        )
+        .toList(growable: false);
+    if (playlists.isEmpty) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: _LibraryMessage(
+          icon: _query.isEmpty
+              ? Icons.queue_music_rounded
+              : Icons.search_off_rounded,
+          title: _query.isEmpty
+              ? 'Create your first playlist'
+              : 'No matching playlists',
+          detail: _query.isEmpty
+              ? 'Collect the songs you want to hear together.'
+              : 'Try another playlist name.',
+          action: _query.isEmpty ? 'Create playlist' : 'Clear search',
+          onAction: _query.isEmpty
+              ? _createPlaylist
+              : () {
+                  _searchController.clear();
+                  setState(() => _query = '');
+                },
+        ),
+      );
+    }
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(24, 5, 24, 32),
       sliver: SliverList.builder(
-        itemCount: tracks.length,
-        itemBuilder: (context, index) => _TrackTile(track: tracks[index]),
+        itemCount: playlists.length,
+        itemBuilder: (context, index) {
+          final playlist = playlists[index];
+          final tracks = playlist.trackIds
+              .map((id) => _tracks.where((track) => track.id == id).firstOrNull)
+              .whereType<LocalTrack>()
+              .toList(growable: false);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Material(
+              color: AuraPalette.of(
+                context,
+              ).raisedSurface.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(16),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: AuraColors.accent,
+                  child: const Icon(
+                    Icons.queue_music_rounded,
+                    color: Colors.white,
+                  ),
+                ),
+                title: Text(playlist.name),
+                subtitle: Text('${tracks.length} songs'),
+                onTap: () => _openPlaylist(playlist),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Play playlist',
+                      onPressed: tracks.isEmpty
+                          ? null
+                          : () => _playTracks(tracks, 0),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                    ),
+                    PopupMenuButton<String>(
+                      onSelected: (value) {
+                        if (value == 'rename') _renamePlaylist(playlist);
+                        if (value == 'delete') {
+                          _playlistController.delete(playlist.id);
+                        }
+                      },
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(value: 'rename', child: Text('Rename')),
+                        PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -379,6 +857,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             title: entry.key,
             subtitle: subtitle,
             icon: isAlbum ? Icons.album_outlined : Icons.person_outline_rounded,
+            onTap: () => _playTracks(tracks, 0),
           );
         },
       ),
@@ -401,19 +880,19 @@ class _LoadingLibrary extends StatelessWidget {
   const _LoadingLibrary();
 
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
+        const SizedBox(
           width: 26,
           height: 26,
           child: CircularProgressIndicator(strokeWidth: 2.5),
         ),
-        SizedBox(height: 16),
+        const SizedBox(height: 16),
         Text(
           'Looking for your music…',
-          style: TextStyle(color: AuraColors.muted),
+          style: TextStyle(color: AuraPalette.of(context).muted),
         ),
       ],
     ),
@@ -486,7 +965,7 @@ class _LibraryMessage extends StatelessWidget {
               detail,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: AuraColors.muted,
+                color: AuraPalette.of(context).muted,
                 height: 1.5,
               ),
             ),
@@ -504,57 +983,223 @@ class _LibraryMessage extends StatelessWidget {
 }
 
 class _TrackTile extends StatelessWidget {
-  const _TrackTile({required this.track});
+  const _TrackTile({
+    required this.track,
+    required this.onTap,
+    required this.isCurrent,
+    required this.isPlaying,
+    required this.isFavorite,
+    required this.onToggleFavorite,
+    required this.onAddToPlaylist,
+    required this.onPlayNext,
+  });
   final LocalTrack track;
+  final VoidCallback onTap;
+  final bool isCurrent;
+  final bool isPlaying;
+  final bool isFavorite;
+  final VoidCallback onToggleFavorite;
+  final VoidCallback onAddToPlaylist;
+  final VoidCallback onPlayNext;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 9),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.025),
+    child: Material(
+      color: isCurrent
+          ? AuraColors.accent.withValues(alpha: 0.13)
+          : AuraPalette.of(context).overlay.withValues(
+              alpha: Theme.of(context).brightness == Brightness.dark
+                  ? 0.025
+                  : 0.035,
+            ),
+      borderRadius: BorderRadius.circular(17),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(17),
-      ),
-      child: Row(
-        children: [
-          _Artwork(path: track.artworkPath, size: 48),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 260),
+            padding: const EdgeInsets.all(1),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isCurrent
+                    ? AuraColors.highlight.withValues(alpha: 0.38)
+                    : Colors.transparent,
+              ),
+            ),
+            child: Row(
               children: [
-                Text(
-                  track.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                Hero(
+                  tag: 'artwork-${track.id}',
+                  child: _Artwork(path: track.artworkPath, size: 48),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  '${track.artist} · ${track.album}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: AuraColors.muted),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        track.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: isCurrent ? AuraColors.highlight : null,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${track.artist} · ${track.album}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AuraPalette.of(context).muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                if (isCurrent)
+                  _NowPlayingIndicator(isPlaying: isPlaying)
+                else
+                  Text(
+                    _formatDuration(track.duration),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: AuraPalette.of(context).muted,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                IconButton(
+                  tooltip: isFavorite
+                      ? 'Remove from favorites'
+                      : 'Add to favorites',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onToggleFavorite,
+                  icon: Icon(
+                    isFavorite
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    size: 20,
+                  ),
+                  color: isFavorite
+                      ? AuraColors.highlight
+                      : AuraPalette.of(context).muted,
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'More song actions',
+                  onSelected: (action) {
+                    if (action == 'play_next') onPlayNext();
+                    if (action == 'playlist') onAddToPlaylist();
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'play_next',
+                      child: ListTile(
+                        leading: Icon(Icons.playlist_play_rounded),
+                        title: Text('Play next'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'playlist',
+                      child: ListTile(
+                        leading: Icon(Icons.playlist_add_rounded),
+                        title: Text('Add to playlist'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          Text(
-            _formatDuration(track.duration),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: AuraColors.muted,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
+        ),
       ),
     ),
+  );
+}
+
+class _NowPlayingIndicator extends StatefulWidget {
+  const _NowPlayingIndicator({required this.isPlaying});
+
+  final bool isPlaying;
+
+  @override
+  State<_NowPlayingIndicator> createState() => _NowPlayingIndicatorState();
+}
+
+class _NowPlayingIndicatorState extends State<_NowPlayingIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 720),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isPlaying) _controller.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant _NowPlayingIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isPlaying == oldWidget.isPlaying) return;
+    if (widget.isPlaying) {
+      _controller.repeat();
+    } else {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 24,
+    height: 24,
+    child: widget.isPlaying
+        ? AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) => Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List.generate(3, (index) {
+                final wave =
+                    (0.5 +
+                            0.5 *
+                                math.sin(
+                                  (_controller.value * 2 * math.pi) +
+                                      (index * 1.7),
+                                ))
+                        .clamp(0.0, 1.0);
+                return Container(
+                  width: 3,
+                  height: 5 + (wave * 15),
+                  margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                  decoration: BoxDecoration(
+                    color: AuraColors.highlight,
+                    borderRadius: BorderRadius.circular(3),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AuraColors.accent.withValues(alpha: 0.45),
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ),
+          )
+        : Icon(Icons.pause_rounded, size: 18, color: AuraColors.highlight),
   );
 }
 
@@ -564,50 +1209,58 @@ class _CollectionTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.icon,
+    required this.onTap,
   });
   final LocalTrack track;
   final String title;
   final String subtitle;
   final IconData icon;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 9),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.025),
-        borderRadius: BorderRadius.circular(17),
+    child: Material(
+      color: AuraPalette.of(context).overlay.withValues(
+        alpha: Theme.of(context).brightness == Brightness.dark ? 0.025 : 0.035,
       ),
-      child: Row(
-        children: [
-          _Artwork(path: track.artworkPath, size: 48, fallbackIcon: icon),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+      borderRadius: BorderRadius.circular(17),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(17),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          child: Row(
+            children: [
+              _Artwork(path: track.artworkPath, size: 48, fallbackIcon: icon),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AuraPalette.of(context).muted,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: AuraColors.muted),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     ),
   );
@@ -665,4 +1318,63 @@ String _formatDuration(Duration duration) {
   final minutes = duration.inMinutes;
   final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
   return '$minutes:$seconds';
+}
+
+class _PlaylistNameDialog extends StatefulWidget {
+  const _PlaylistNameDialog({required this.title, required this.initialValue});
+
+  final String title;
+  final String initialValue;
+
+  @override
+  State<_PlaylistNameDialog> createState() => _PlaylistNameDialogState();
+}
+
+class _PlaylistNameDialogState extends State<_PlaylistNameDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _controller.text.trim();
+    if (name.isEmpty) return;
+    Navigator.of(context).pop(name);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      maxLength: 40,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: const InputDecoration(hintText: 'Playlist name'),
+      onSubmitted: (_) => _save(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _save, child: const Text('Save')),
+    ],
+  );
+}
+
+extension _FirstOrNull<T> on Iterable<T> {
+  T? get firstOrNull {
+    final iterator = this.iterator;
+    return iterator.moveNext() ? iterator.current : null;
+  }
 }
