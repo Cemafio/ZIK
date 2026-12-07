@@ -32,3 +32,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+  
+  fonts:
+    - family: Iceland
+      fonts:
+        - asset: assets/fonts/Iceland-Regular.ttf

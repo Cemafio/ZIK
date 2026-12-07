@@ -13,11 +13,12 @@ Future<void> main() async {
     builder: () => AudioPlaybackController.instance,
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.aura.audio',
-      androidNotificationChannelName: 'AURA playback',
+      androidNotificationChannelName: 'Owny playback',
       androidNotificationChannelDescription:
-          'Controls for music playing in AURA',
+          'Controls for music playing in Owny',
       androidStopForegroundOnPause: true,
     ),
+
   );
   runApp(const ProviderScope(child: AuraApp()));
 }

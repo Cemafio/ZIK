@@ -17,6 +17,7 @@ class AuraApp extends StatelessWidget {
       darkTheme: AuraTheme.dark,
       themeMode: AuraPreferencesController.instance.themeMode,
       routerConfig: auraRouter,
+
     ),
   );
 }

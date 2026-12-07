@@ -96,7 +96,9 @@ abstract final class AuraTheme {
       colorScheme: scheme,
       extensions: [palette],
       scaffoldBackgroundColor: background,
-      fontFamily: 'Arial',
+      // fontFamily: 'Arial',
+      fontFamily: 'Iceland',
+
       textTheme: const TextTheme(
         headlineLarge: TextStyle(
           fontSize: 34,
