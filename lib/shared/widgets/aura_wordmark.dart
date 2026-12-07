@@ -16,9 +16,11 @@ class AuraWordmark extends StatelessWidget {
         height: compact ? 28 : 34,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: LinearGradient(
-            colors: [AuraColors.highlight, AuraColors.accent, AuraColors.blue],
+          image: const DecorationImage(
+            image: AssetImage('assets/images/logoowny.jpg'),
+            fit: BoxFit.cover
           ),
+
           boxShadow: [
             BoxShadow(
               color: AuraColors.accent.withValues(alpha: 0.32),
@@ -26,15 +28,10 @@ class AuraWordmark extends StatelessWidget {
             ),
           ],
         ),
-        child: Icon(
-          Icons.graphic_eq_rounded,
-          size: compact ? 17 : 20,
-          color: Colors.white,
-        ),
       ),
       const SizedBox(width: 10),
       Text(
-        'HIT Listener',
+        'Owny',
         style: TextStyle(
           fontSize: compact ? 15 : 17,
           fontWeight: FontWeight.w800,

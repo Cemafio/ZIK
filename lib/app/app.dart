@@ -11,7 +11,7 @@ class AuraApp extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: AuraPreferencesController.instance,
     builder: (context, _) => MaterialApp.router(
-      title: 'AURA',
+      title: 'OWNY',
       debugShowCheckedModeBanner: false,
       theme: AuraTheme.light,
       darkTheme: AuraTheme.dark,
