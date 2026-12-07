@@ -1108,24 +1108,24 @@ class _NowPlayingIndicator extends StatefulWidget {
 
 class _NowPlayingIndicatorState extends State<_NowPlayingIndicator>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 720),
-  );
+  late final AnimationController _controller;
 
   @override
   void initState() {
     super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900), // garde ta valeur
+    );
     if (widget.isPlaying) _controller.repeat();
   }
 
   @override
   void didUpdateWidget(covariant _NowPlayingIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isPlaying == oldWidget.isPlaying) return;
-    if (widget.isPlaying) {
+    if (widget.isPlaying && !_controller.isAnimating) {
       _controller.repeat();
-    } else {
+    } else if (!widget.isPlaying && _controller.isAnimating) {
       _controller.stop();
     }
   }
@@ -1135,7 +1135,6 @@ class _NowPlayingIndicatorState extends State<_NowPlayingIndicator>
     _controller.dispose();
     super.dispose();
   }
-
   @override
   Widget build(BuildContext context) => SizedBox(
     width: 24,

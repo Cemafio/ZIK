@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:aura/features/artists/data/artist_repository.dart';
+import 'package:aura/features/artists/domain/artist.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -24,6 +26,9 @@ class _HomeScreenState extends State<HomeScreen> {
   List<LocalTrack> _tracks = const [];
   bool _hasPermission = false;
   bool _loading = true;
+
+  final _artistRepository = ArtistRepository();
+  ArtistDirectory _directory = ArtistDirectory.empty;
 
   @override
   void initState() {
@@ -55,14 +60,25 @@ class _HomeScreenState extends State<HomeScreen> {
         });
         return;
       }
-      final tracks = await repository.scan();
+
+      // Les profils ne doivent jamais empêcher d'afficher la musique.
+      var directory = _directory;
+      try {
+        directory = await _artistRepository.directory();
+      } catch (e, s) {
+        debugPrint('AURA home artist profiles failed: $e\n$s');
+      }
+
+      final tracks = await repository.scan(directory: directory);
       if (!mounted) return;
       setState(() {
         _tracks = tracks;
+        _directory = directory;
         _hasPermission = true;
         _loading = false;
       });
-    } catch (_) {
+    } catch (e, s) {
+      debugPrint('AURA home load failed: $e\n$s');
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -83,8 +99,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final wide = constraints.maxWidth >= 760;
-      final topArtists = _topArtists(_tracks, _history);
+      final topArtists = _topArtists(_tracks, _history, _directory);
       final topSongs = _topSongs(_tracks, _history);
+
       return CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
@@ -121,6 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         action: 'All artists',
                         onAction: () => context.go('/library?view=Artists'),
                       ),
+
                       const SizedBox(height: 15),
                       if (topArtists.isEmpty)
                         _CollectionEmpty(
@@ -166,8 +184,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         _TopSongsList(
                           tracks: topSongs,
                           history: _history,
+                          directory: _directory,
                           onTap: (index) => _play(topSongs, index),
-                        ),
+                        ),                      
                       const SizedBox(height: 34),
                       // const SectionHeading('Pick up where you left off'),
                       // const SizedBox(height: 13),
@@ -198,7 +217,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       //       context.go('/library?view=Favorites'),
                       //   onDiscover: () => context.go('/discover'),
                       // ),
-                      const SizedBox(height: 32),
+                      // const SizedBox(height: 32),
                       // const SectionHeading('Recently added'),
                       // const SizedBox(height: 13),
                       // if (recentlyAdded.isEmpty)
@@ -323,6 +342,7 @@ String _greeting() {
 List<_HomeArtist> _topArtists(
   List<LocalTrack> tracks,
   ListeningHistoryController history,
+  ArtistDirectory directory,
 ) {
   final groups = <String, List<LocalTrack>>{};
   for (final track in tracks) {
@@ -339,16 +359,22 @@ List<_HomeArtist> _topArtists(
       0,
       (total, track) => total + history.playCount(track.id),
     );
-    String? portrait;
-    for (final track in artistTracks) {
-      final path = track.artworkPath;
-      if (path != null && path.isNotEmpty) {
-        portrait = path;
-        break;
+    final name = artistTracks.first.artist.trim();
+
+    // 1. Photo du profil, 2. à défaut une pochette de ses morceaux.
+    String? portrait = directory.photoFor(name);
+    if (portrait == null || portrait.isEmpty) {
+      portrait = null;
+      for (final track in artistTracks) {
+        final path = track.artworkPath;
+        if (path != null && path.isNotEmpty) {
+          portrait = path;
+          break;
+        }
       }
     }
     return _HomeArtist(
-      name: artistTracks.first.artist.trim(),
+      name: name,
       tracks: List.unmodifiable(artistTracks),
       playCount: plays,
       portraitPath: portrait,
@@ -574,11 +600,13 @@ class _TopSongsList extends StatelessWidget {
   const _TopSongsList({
     required this.tracks,
     required this.history,
+    required this.directory,
     required this.onTap,
   });
 
   final List<LocalTrack> tracks;
   final ListeningHistoryController history;
+  final ArtistDirectory directory;
   final ValueChanged<int> onTap;
 
   @override
@@ -598,6 +626,7 @@ class _TopSongsList extends StatelessWidget {
               track: tracks[index],
               rank: index + 1,
               plays: history.playCount(tracks[index].id),
+              artistPhoto: directory.photoFor(tracks[index].artist),
               onTap: () => onTap(index),
             ),
             if (index != tracks.length - 1)
@@ -618,17 +647,22 @@ class _TopSongRow extends StatelessWidget {
     required this.rank,
     required this.plays,
     required this.onTap,
+    this.artistPhoto,
   });
 
   final LocalTrack track;
   final int rank;
   final int plays;
-  final VoidCallback onTap;
+  final String? artistPhoto;
+  final VoidCallback onTap; 
 
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
-    final artworkPath = track.artworkPath;
+    final artworkPath = (track.artworkPath != null && track.artworkPath!.isNotEmpty)
+        ? track.artworkPath
+        : artistPhoto;    
+    
     return Material(
       color: Colors.transparent,
       child: InkWell(
