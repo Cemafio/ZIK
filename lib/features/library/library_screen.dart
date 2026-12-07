@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:aura/features/artists/artists_manager_screen.dart';
+import 'package:aura/features/artists/data/artist_repository.dart';
+import 'package:aura/features/artists/domain/artist.dart';
+import 'package:aura/shared/widgets/aura_wordmark.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -43,6 +47,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     'Favorites',
     'Folders',
   ];
+  // Adapte cette ligne à ta façon d'obtenir la Database sqflite existante
+  late final ArtistRepository _artistRepository = ArtistRepository();
+  ArtistDirectory _directory = ArtistDirectory.empty;
 
   @override
   void initState() {
@@ -401,10 +408,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
       _error = null;
     });
     try {
-      final tracks = await _repository.scan();
+      // Les profils ne doivent jamais empêcher d'afficher la musique.
+      var directory = _directory;
+      try {
+        directory = await _artistRepository.directory();
+      } catch (e, s) {
+        debugPrint('AURA artist profiles failed: $e\n$s');
+      }
+
+      final tracks = await _repository.scan(directory: directory);
+
       if (!mounted) return;
       setState(() {
         _tracks = tracks;
+        _directory = directory;
         _loading = false;
       });
     } catch (e, s) {
@@ -444,13 +461,42 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
+  String normalizeArtist(String artist) {
+    return artist
+        .trim()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .toLowerCase();
+  }
+
+  Future<void> _openArtistsManager() async {
+    final names = _tracks.map((t) => t.artist).toSet().toList();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ArtistsManagerScreen(
+          repository: _artistRepository,
+          detectedNames: names,
+        ),
+      ),
+    );
+    if (!mounted) return;
+
+    try {
+      final directory = await _artistRepository.directory();
+      if (!mounted) return;
+      setState(() => _directory = directory);
+    } catch (e, s) {
+      debugPrint('AURA reload artist profiles failed: $e\n$s');
+    }
+    await _scan();
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 760;
     final matchingTracks = _tracks;
     final albums = _groupTracks(matchingTracks, (track) => track.album);
-    final artists = _groupTracks(matchingTracks, (track) => track.artist);
+    final artists = _groupTracks(matchingTracks, (track) => _directory.canonicalName(track.artist));
     final favoriteTracks = matchingTracks
         .where((track) => _favorites.contains(track.id))
         .toList(growable: false);
@@ -476,31 +522,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     children: [
                       Row(
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'YOUR MUSIC',
-                                  style: Theme.of(context).textTheme.labelMedium
-                                      ?.copyWith(
-                                        color: AuraColors.highlight,
-                                        letterSpacing: 2,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'Library',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineLarge
-                                      ?.copyWith(fontSize: wide ? 46 : 40),
-                                ),
-                              ],
+                          const AuraWordmark(),
+                          const Spacer(),
+                          if (_hasPermission) ...[
+                            IconButton.filledTonal(
+                              tooltip: 'Gérer les artistes',
+                              onPressed: _openArtistsManager,
+                              icon: const Icon(Icons.people_alt_rounded),
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.white.withValues(alpha: 0.06),
+                              ),
                             ),
-                          ),
-                          if (_hasPermission)
+                            const SizedBox(width: 8),
                             IconButton.filledTonal(
                               tooltip: 'Rescan music library',
                               onPressed: _loading ? null : _scan,
@@ -511,12 +544,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 ),
                               ),
                             ),
+                          ],
                           IconButton.filledTonal(
                             tooltip: 'Search library',
                             onPressed: () =>
                                 context.push('/library/search', extra: _tracks),
                             icon: const Icon(Icons.search_rounded),
                           ),
+
                           if (_category == 'Playlists')
                             IconButton.filledTonal(
                               tooltip: 'Create playlist',
@@ -697,6 +732,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 onToggleFavorite: () => _toggleFavorite(tracks[index]),
                 onAddToPlaylist: () => _addToPlaylist(tracks[index]),
                 onPlayNext: () => _playNext(tracks[index]),
+                artistPhoto: _directory.match(tracks[index].artist)?.photoPath,
               ),
             ),
           ),
@@ -787,18 +823,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
           final entry = entries[index];
           final tracks = entry.value;
           final representative = tracks.first;
-          final subtitle = isAlbum
-              ? '${representative.artist} · ${tracks.length} ${tracks.length == 1 ? 'song' : 'songs'}'
-              : '${tracks.length} ${tracks.length == 1 ? 'song' : 'songs'}';
+          final count = '${tracks.length} ${tracks.length == 1 ? 'song' : 'songs'}';
           return _CollectionTile(
-            track: representative,
+            imagePath: isAlbum
+                ? representative.artworkPath
+                : _directory.photoFor(entry.key),
             title: entry.key,
-            subtitle: subtitle,
+            subtitle: isAlbum ? '${representative.artist} · $count' : count,
             icon: isAlbum ? Icons.album_outlined : Icons.person_outline_rounded,
-            onTap: () => _playTracks(tracks, 0),
           );
-        },
-      ),
+        },      ),
     );
   }
 
@@ -930,6 +964,7 @@ class _TrackTile extends StatelessWidget {
     required this.onToggleFavorite,
     required this.onAddToPlaylist,
     required this.onPlayNext,
+    this.artistPhoto,
   });
   final LocalTrack track;
   final VoidCallback onTap;
@@ -939,6 +974,7 @@ class _TrackTile extends StatelessWidget {
   final VoidCallback onToggleFavorite;
   final VoidCallback onAddToPlaylist;
   final VoidCallback onPlayNext;
+  final String? artistPhoto;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -972,7 +1008,7 @@ class _TrackTile extends StatelessWidget {
               children: [
                 Hero(
                   tag: 'artwork-${track.id}',
-                  child: _Artwork(path: track.artworkPath, size: 48),
+                  child: _Artwork(path: track.artworkPath ?? artistPhoto, size: 48),
                 ),
                 const SizedBox(width: 13),
                 Expanded(
@@ -1143,67 +1179,60 @@ class _NowPlayingIndicatorState extends State<_NowPlayingIndicator>
 
 class _CollectionTile extends StatelessWidget {
   const _CollectionTile({
-    required this.track,
+    required this.imagePath,
     required this.title,
     required this.subtitle,
     required this.icon,
-    required this.onTap,
   });
-  final LocalTrack track;
+  final String? imagePath;
   final String title;
   final String subtitle;
   final IconData icon;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 9),
-    child: Material(
-      color: AuraPalette.of(context).overlay.withValues(
-        alpha: Theme.of(context).brightness == Brightness.dark ? 0.025 : 0.035,
-      ),
-      borderRadius: BorderRadius.circular(17),
-      child: InkWell(
-        onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.025),
         borderRadius: BorderRadius.circular(17),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-          child: Row(
-            children: [
-              _Artwork(path: track.artworkPath, size: 48, fallbackIcon: icon),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AuraPalette.of(context).muted,
-                      ),
-                    ),
-                  ],
+      ),
+      child: Row(
+        children: [
+          _Artwork(path: imagePath, size: 48, fallbackIcon: icon),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
-              ),
-            ],
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: AuraColors.muted),
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     ),
   );
 }
-
 class _Artwork extends StatelessWidget {
   const _Artwork({
     required this.path,

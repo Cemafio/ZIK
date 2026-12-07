@@ -95,17 +95,22 @@ class MainActivity : AudioServiceActivity() {
             }
         }
 
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.DISPLAY_NAME,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.DATE_ADDED,
-            MediaStore.Audio.Media.DATA,
-            MediaStore.Audio.Media.ALBUM_ID,
-        )
+        val projection = buildList {
+            add(MediaStore.Audio.Media._ID)
+            add(MediaStore.Audio.Media.TITLE)
+            add(MediaStore.Audio.Media.DISPLAY_NAME)
+            add(MediaStore.Audio.Media.ARTIST)
+            add(MediaStore.Audio.Media.ALBUM)
+
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                add(MediaStore.Audio.Media.ALBUM_ARTIST)
+            }
+
+            add(MediaStore.Audio.Media.DURATION)
+            add(MediaStore.Audio.Media.DATE_ADDED)
+            add(MediaStore.Audio.Media.DATA)
+            add(MediaStore.Audio.Media.ALBUM_ID)
+        }.toTypedArray()
         val tracks = mutableListOf<Map<String, Any?>>()
         contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -123,11 +128,23 @@ class MainActivity : AudioServiceActivity() {
             val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val dataColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val albumArtistColumn = if (
+                android.os.Build.VERSION.SDK_INT >= 30
+            ) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ARTIST)
+            } else {
+                -1
+            }
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
                 val path = cursor.getString(dataColumn) ?: continue
                 val albumId = cursor.getLong(albumIdColumn)
+                val albumArtist = if (albumArtistColumn >= 0) {
+                    cursor.getString(albumArtistColumn).orEmpty().trim()
+                } else {
+                    ""
+                }
                 tracks.add(
                     mapOf(
                         "id" to id,
@@ -139,8 +156,10 @@ class MainActivity : AudioServiceActivity() {
                         "genre" to genresByTrackId[id]?.joinToString(", "),
                         "path" to path,
                         "artworkPath" to artworkByAlbumId[albumId],
+                        "albumArtist" to albumArtist,
                     ),
                 )
+
             }
         }
         return tracks

@@ -9,6 +9,7 @@ class LocalTrack {
     this.genre,
     this.dateAdded,
     this.artworkPath,
+    this.albumArtist,
   });
 
   final int id;
@@ -20,4 +21,5 @@ class LocalTrack {
   final String? genre;
   final DateTime? dateAdded;
   final String? artworkPath;
+  final String? albumArtist;
 }
