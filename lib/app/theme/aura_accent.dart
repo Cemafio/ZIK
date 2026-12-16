@@ -43,9 +43,9 @@ abstract final class AuraAccents {
     AuraAccentPreset(
       id: 'rose',
       name: 'Rose',
-      accent: Color(0xFFE75F91),
-      highlight: Color(0xFFFFB0C8),
-      blue: Color(0xFFFF8A72),
+      accent: Color.fromARGB(255, 255, 3, 3),
+      highlight: Color.fromARGB(255, 255, 0, 47),
+      blue: Color.fromARGB(255, 255, 0, 0),
     ),
     AuraAccentPreset(
       id: 'amber',

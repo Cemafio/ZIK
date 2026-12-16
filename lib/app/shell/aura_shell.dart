@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../features/player/audio_playback_controller.dart';
@@ -15,10 +16,10 @@ class AuraShell extends StatelessWidget {
   final Widget child;
 
   static const _destinations = [
-    (label: 'Home', icon: Icons.grid_view_rounded, path: '/home'),
-    (label: 'Discover', icon: Icons.explore_outlined, path: '/discover'),
-    (label: 'Library', icon: Icons.album_outlined, path: '/library'),
-    (label: 'You', icon: Icons.person_outline_rounded, path: '/profile'),
+    (label: 'Home', icon: HugeIcon(icon: HugeIcons.strokeRoundedHome05), path: '/home'),
+    (label: 'Video', icon: HugeIcon(icon: HugeIcons.strokeRoundedPlaySquare), path: '/discover'),
+    (label: 'Playlists', icon: HugeIcon(icon: HugeIcons.strokeRoundedPlaylist01), path: '/library'),
+    (label: 'You', icon: HugeIcon(icon: HugeIcons.strokeRoundedUser02), path: '/profile'),
   ];
 
   @override
@@ -40,7 +41,7 @@ class AuraShell extends StatelessWidget {
                 context.go(_destinations[index].path),
             destinations: [
               for (final item in _destinations)
-                NavigationDestination(icon: Icon(item.icon), label: item.label),
+                NavigationDestination(icon: item.icon, label: item.label),
             ],
           ),
         ],
@@ -149,10 +150,15 @@ class _MiniPlayer extends StatelessWidget {
                                     ? 'Pause'
                                     : 'Play',
                                 onPressed: playback.togglePlayback,
-                                icon: Icon(
-                                  state.data?.playing == true
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded,
+                                // icon: Icon(
+                                //   state.data?.playing == true
+                                //       ? Icons.pause_rounded
+                                //       : Icons.play_arrow_rounded,
+                                icon: HugeIcon(
+                                  icon: state.data?.playing == true
+                                      ? HugeIcons.strokeRoundedPause
+                                      : HugeIcons.strokeRoundedPlay,
+                                  size: 28,
                                 ),
                                 color: AuraColors.highlight,
                               ),

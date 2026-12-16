@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
+import 'package:aura/shared/widgets/disk.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../app/theme/aura_theme.dart';
@@ -50,8 +52,8 @@ class _PlayerView extends StatelessWidget {
     unawaited(favorites.load());
     final palette = AuraPalette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final screen = MediaQuery.sizeOf(context);
-    final artworkSize = (screen.width - 56).clamp(220.0, 420.0);
+    // final screen = MediaQuery.sizeOf(context);
+    // final artworkSize = (screen.width - 56).clamp(220.0, 420.0);
     return Scaffold(
       backgroundColor: palette.background,
       body: GestureDetector(
@@ -113,7 +115,9 @@ class _PlayerView extends StatelessWidget {
                         IconButton(
                           tooltip: 'Close player',
                           onPressed: () => context.pop(),
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                          icon: const HugeIcon(
+                            icon: HugeIcons.strokeRoundedArrowDown01,
+                          ),
                         ),
                         const Spacer(),
                         Column(
@@ -135,7 +139,9 @@ class _PlayerView extends StatelessWidget {
                         IconButton(
                           tooltip: 'Playback queue',
                           onPressed: () => _showQueue(context),
-                          icon: const Icon(Icons.queue_music_rounded),
+                          icon: const HugeIcon(
+                            icon: HugeIcons.strokeRoundedListMusic,
+                          ),
                         ),
                       ],
                     ),
@@ -143,30 +149,48 @@ class _PlayerView extends StatelessWidget {
                   const Spacer(flex: 2),
                   Hero(
                     tag: 'artwork-${track.id}',
-                    child: Container(
-                      width: artworkSize,
-                      height: artworkSize,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(28),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AuraColors.accent.withValues(alpha: 0.22),
-                            blurRadius: 60,
-                            spreadRadius: 3,
-                          ),
-                        ],
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: track.artworkPath == null
-                          ? const _ArtworkFallback()
-                          : Image.file(
-                              File(track.artworkPath!),
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) =>
-                                  const _ArtworkFallback(),
-                            ),
+                    child: StreamBuilder<PlayerState>(
+                      stream: playback.player.playerStateStream,
+                      initialData: playback.player.playerState,
+                      builder: (context, state) {
+                        final isPlaying = state.data?.playing ?? false;
+                        return VinylDisc(
+                          playing: isPlaying,
+                          artworkPath: track.artworkPath,
+                          size: 300,
+                          labelColor: AuraColors.accent,
+                        );
+                      },
                     ),
                   ),
+                  // Hero(
+                  //   tag: 'artwork-${track.id}',
+                  //   child: const VinylDisc(playing: false),
+                    // Container(
+                    //   width: artworkSize,
+                    //   height: artworkSize,
+                    // decoration: BoxDecoration(
+                    //   borderRadius: BorderRadius.circular(28),
+                    // boxShadow: [
+                    //   BoxShadow(
+                    //     color: AuraColors.accent.withValues(alpha: 0.22),
+                    //     blurRadius: 60,
+                    //     spreadRadius: 3,
+                    //   ),
+                    // ],
+                    // ),
+                    // clipBehavior: Clip.antiAlias,
+
+                    // child: track.artworkPath == null
+                    //     ? const _ArtworkFallback()
+                    //     : Image.file(
+                    //         File(track.artworkPath!),
+                    //         fit: BoxFit.cover,
+                    //         errorBuilder: (_, _, _) =>
+                    //             const _ArtworkFallback(),
+                    //       ),
+                    // ),
+                  // ),
                   const Spacer(flex: 2),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -241,55 +265,70 @@ class _PlayerView extends StatelessWidget {
                                     ? AuraColors.highlight
                                     : palette.muted,
                                 onPressed: playback.toggleShuffle,
-                                icon: const Icon(Icons.shuffle_rounded),
+                                icon: const HugeIcon(
+                                  icon: HugeIcons.strokeRoundedShuffle,
+                                  size: 28,
+                                ),
                               ),
                             ),
                             IconButton(
                               tooltip: 'Previous track',
                               onPressed: playback.skipToPrevious,
-                              icon: const Icon(Icons.skip_previous_rounded),
+                              icon: const HugeIcon(
+                                icon: HugeIcons.strokeRoundedPrevious,
+                                size: 28,
+                              ),
                               iconSize: 38,
                             ),
+
                             StreamBuilder<PlayerState>(
                               stream: playback.player.playerStateStream,
                               initialData: playback.player.playerState,
+
                               builder: (context, state) {
                                 final isPlaying = state.data?.playing ?? false;
                                 final isLoading =
                                     state.data?.processingState ==
                                     ProcessingState.loading;
-                                return SizedBox(
-                                  width: 72,
-                                  height: 72,
-                                  child: FilledButton(
-                                    style: FilledButton.styleFrom(
-                                      shape: const CircleBorder(),
-                                      backgroundColor: AuraColors.highlight,
-                                      foregroundColor: AuraColors.background,
-                                    ),
-                                    onPressed: playback.togglePlayback,
-                                    child: isLoading
-                                        ? const SizedBox(
+                                return IconButton(
+                                  // width: 80,
+                                  // height: 80,
+                                  // child: FilledButton(
+                                  //   style: FilledButton.styleFrom(
+                                  //     shape: const CircleBorder(),
+                                  //     backgroundColor: AuraColors.highlight,
+                                  //     foregroundColor: AuraColors.background,
+                                  //   ),
+                                  onPressed: playback.togglePlayback,
+                                  icon: isLoading
+                                      ? const Center(
+                                          child: SizedBox(
                                             width: 23,
                                             height: 23,
                                             child: CircularProgressIndicator(
                                               strokeWidth: 2,
                                             ),
-                                          )
-                                        : Icon(
-                                            isPlaying
-                                                ? Icons.pause_rounded
-                                                : Icons.play_arrow_rounded,
-                                            size: 38,
                                           ),
-                                  ),
+                                        )
+                                      : HugeIcon(
+                                          icon: isPlaying
+                                              ? HugeIcons.strokeRoundedPause
+                                              : HugeIcons.strokeRoundedPlay,
+                                          size: 50,
+                                        ),
+
+                                  // ),
                                 );
                               },
                             ),
+
                             IconButton(
                               tooltip: 'Next track',
                               onPressed: playback.skipToNext,
-                              icon: const Icon(Icons.skip_next_rounded),
+                              icon: const HugeIcon(
+                                icon: HugeIcons.strokeRoundedNext,
+                                size: 28,
+                              ),
                               iconSize: 38,
                             ),
                             StreamBuilder<LoopMode>(
@@ -303,10 +342,11 @@ class _PlayerView extends StatelessWidget {
                                       ? palette.muted
                                       : AuraColors.highlight,
                                   onPressed: playback.cycleRepeatMode,
-                                  icon: Icon(
-                                    mode == LoopMode.one
-                                        ? Icons.repeat_one_rounded
-                                        : Icons.repeat_rounded,
+                                  icon: HugeIcon(
+                                    icon: mode == LoopMode.one
+                                        ? HugeIcons.strokeRoundedRepeatOne01
+                                        : HugeIcons.strokeRoundedRepeat,
+                                    size: 28,
                                   ),
                                 );
                               },
