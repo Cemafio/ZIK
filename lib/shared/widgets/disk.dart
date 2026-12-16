@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import '../../app/theme/aura_theme.dart';
 
 /// Disque vinyle qui tourne tant que [playing] est vrai et s'arrête à sa
 /// position quand la lecture est en pause. La pochette est au centre.

@@ -163,34 +163,6 @@ class _PlayerView extends StatelessWidget {
                       },
                     ),
                   ),
-                  // Hero(
-                  //   tag: 'artwork-${track.id}',
-                  //   child: const VinylDisc(playing: false),
-                    // Container(
-                    //   width: artworkSize,
-                    //   height: artworkSize,
-                    // decoration: BoxDecoration(
-                    //   borderRadius: BorderRadius.circular(28),
-                    // boxShadow: [
-                    //   BoxShadow(
-                    //     color: AuraColors.accent.withValues(alpha: 0.22),
-                    //     blurRadius: 60,
-                    //     spreadRadius: 3,
-                    //   ),
-                    // ],
-                    // ),
-                    // clipBehavior: Clip.antiAlias,
-
-                    // child: track.artworkPath == null
-                    //     ? const _ArtworkFallback()
-                    //     : Image.file(
-                    //         File(track.artworkPath!),
-                    //         fit: BoxFit.cover,
-                    //         errorBuilder: (_, _, _) =>
-                    //             const _ArtworkFallback(),
-                    //       ),
-                    // ),
-                  // ),
                   const Spacer(flex: 2),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -291,14 +263,6 @@ class _PlayerView extends StatelessWidget {
                                     state.data?.processingState ==
                                     ProcessingState.loading;
                                 return IconButton(
-                                  // width: 80,
-                                  // height: 80,
-                                  // child: FilledButton(
-                                  //   style: FilledButton.styleFrom(
-                                  //     shape: const CircleBorder(),
-                                  //     backgroundColor: AuraColors.highlight,
-                                  //     foregroundColor: AuraColors.background,
-                                  //   ),
                                   onPressed: playback.togglePlayback,
                                   icon: isLoading
                                       ? const Center(

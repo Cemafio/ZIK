@@ -29,9 +29,9 @@ abstract final class AuraAccents {
     AuraAccentPreset(
       id: 'ocean',
       name: 'Ocean',
-      accent: Color(0xFF448AFF),
-      highlight: Color(0xFF9CCBFF),
-      blue: Color(0xFF55D6E8),
+      accent: Color.fromARGB(255, 0, 30, 166),
+      highlight: Color.fromARGB(255, 2, 77, 163),
+      blue: Color.fromARGB(255, 0, 103, 116),
     ),
     AuraAccentPreset(
       id: 'mint',
@@ -44,8 +44,8 @@ abstract final class AuraAccents {
       id: 'rose',
       name: 'Rose',
       accent: Color.fromARGB(255, 255, 3, 3),
-      highlight: Color.fromARGB(255, 255, 0, 47),
-      blue: Color.fromARGB(255, 255, 0, 0),
+      highlight: Color.fromARGB(255, 191, 29, 42),
+      blue: Color.fromARGB(255, 138, 4, 4),
     ),
     AuraAccentPreset(
       id: 'amber',
