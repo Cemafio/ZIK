@@ -19,6 +19,7 @@ import 'domain/local_track.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../player/audio_playback_controller.dart';
 import 'package:just_audio/just_audio.dart';
+import '../library/widget/persisterHeaderWidget.dart';
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({this.initialCategory, super.key});
@@ -38,7 +39,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   bool _hasPermission = false;
   String? _permissionError;
   // List<LocalTrack> _tracks = const [];
-  static const double _libraryHeaderExtent = 204;
+  static const double _libraryHeaderExtent = 150;
 
   static const _categories = [
     'Songs',
@@ -50,7 +51,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   ];
   // Adapte cette ligne à ta façon d'obtenir la Database sqflite existante
   late final ArtistRepository _artistRepository = ArtistRepository();
-  // ArtistDirectory _directory = ArtistDirectory.empty;
   List<LocalTrack> get _currentTracks =>
       ref.read(musicListProvider).value ?? const <LocalTrack>[];
 
@@ -375,8 +375,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       if (!mounted) return;
       setState(() {
         _permissionChecked = true;
-        _permissionError =
-            'AURA could not check access to your music library.\n$e';
+        _permissionError = 'AURA could not check access to your music library.\n$e';
       });
     }
   }
@@ -412,8 +411,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     try {
       // Actualiser les profils d'artistes.
       try {
-            final directory = ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
-
+        // final directory = ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
         // final directory = await _artistRepository.directory();
 
         if (!mounted) return;
@@ -495,7 +493,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final musicAsync = ref.watch(musicListProvider);
     final matchingTracks = musicAsync.asData?.value ?? const <LocalTrack>[];
     final directory =
-          ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
+        ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
 
     final albums = _groupTracks(matchingTracks, (track) => track.album);
     final artists = _groupTracks(
@@ -510,17 +508,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       slivers: [
         SliverPersistentHeader(
           pinned: true,
-          delegate: _PinnedLibraryHeaderDelegate(
+          delegate: PinnedLibraryHeaderDelegate(
             extent: _libraryHeaderExtent,
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1040),
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
-                    wide ? 40 : 24,
-                    34,
-                    wide ? 40 : 24,
-                    18,
+                    wide ? 30 : 14,
+                    10,
+                    wide ? 30 : 14,
+                    5,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -574,7 +572,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 23),
+                      const SizedBox(height: 17),
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: Row(
@@ -582,13 +580,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             for (final category in _categories) ...[
                               if (category != _categories.first)
                                 const SizedBox(width: 8),
-                              ChoiceChip(
-                                label: Text(category),
+                              _AuraChoiceChip(
+                                label: category,
                                 selected: _category == category,
-                                onSelected: (_) {
-                                  setState(() {
-                                    _category = category;
-                                  });
+                                onTap: () {
+                                  setState(() => _category = category);
                                   context.go(
                                     category == 'Songs'
                                         ? '/library'
@@ -607,6 +603,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
           ),
         ),
+
         if (!_permissionChecked)
           const SliverFillRemaining(
             hasScrollBody: false,
@@ -703,8 +700,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
+  // --------------------- [ LIST MUSIC BLOCK ] --------------------------------
   Widget _buildTrackList(List<LocalTrack> tracks) {
-    final directory = ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
+    final directory = 
+        ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
 
     if (tracks.isEmpty) {
       return SliverFillRemaining(
@@ -734,7 +733,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           stream: player.player.playerStateStream,
           initialData: player.player.playerState,
           builder: (context, stateSnapshot) => SliverPadding(
-            padding: const EdgeInsets.fromLTRB(24, 5, 24, 32),
+            padding: const EdgeInsets.fromLTRB(10, 5, 10, 10),
             sliver: SliverList.builder(
               itemCount: tracks.length,
               itemBuilder: (context, index) => _TrackTile(
@@ -815,7 +814,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     Map<String, List<LocalTrack>> collections, {
     required bool isAlbum,
   }) {
-    final directory = ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
+    final directory =
+        ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
     final entries = collections.entries.toList()
       ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
     if (entries.isEmpty) {
@@ -1000,13 +1000,13 @@ class _TrackTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 9),
+    padding: const EdgeInsets.only(bottom: 5),
     child: Material(
       color: isCurrent
           ? AuraColors.accent.withValues(alpha: 0.13)
           : AuraPalette.of(context).overlay.withValues(
               alpha: Theme.of(context).brightness == Brightness.dark
-                  ? 0.025
+                  ? 0.005
                   : 0.035,
             ),
       borderRadius: BorderRadius.circular(17),
@@ -1014,7 +1014,7 @@ class _TrackTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(17),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 10),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 260),
             padding: const EdgeInsets.all(1),
@@ -1288,51 +1288,6 @@ class _Artwork extends StatelessWidget {
   }
 }
 
-class _PinnedLibraryHeaderDelegate extends SliverPersistentHeaderDelegate {
-  const _PinnedLibraryHeaderDelegate({
-    required this.extent,
-    required this.child,
-  });
-
-  final double extent;
-  final Widget child;
-
-  @override
-  double get minExtent => extent;
-
-  @override
-  double get maxExtent => extent;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    final palette = AuraPalette.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.black.withValues(alpha: 1),
-            Colors.black.withValues(alpha: 0.8),
-            Colors.black.withValues(alpha: 0.06),
-          ],
-          stops: const [0, 0.58, 1],
-        ),
-        border: Border(bottom: BorderSide(color: palette.border)),
-      ),
-      child: SizedBox.expand(child: child),
-    );
-  }
-
-  @override
-  bool shouldRebuild(covariant _PinnedLibraryHeaderDelegate oldDelegate) =>
-      oldDelegate.extent != extent || oldDelegate.child != child;
-}
-
 class _PlaylistCard extends StatelessWidget {
   const _PlaylistCard({
     required this.playlist,
@@ -1569,5 +1524,70 @@ extension _FirstOrNull<T> on Iterable<T> {
   T? get firstOrNull {
     final iterator = this.iterator;
     return iterator.moveNext() ? iterator.current : null;
+  }
+}
+
+// ------------------------[ AURA CHOICE CHIP] ---------------------
+class _AuraChoiceChip extends StatelessWidget {
+  const _AuraChoiceChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        color: selected
+            ? AuraColors.accent.withValues(alpha: 0.22)
+            : palette.raisedSurface.withValues(alpha: 0.5),
+        border: Border.all(
+          color: selected
+              ? AuraColors.highlight.withValues(alpha: 0.85)
+              : palette.border,
+          width: selected ? 1.4 : 1,
+        ),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: AuraColors.highlight.withValues(alpha: 0.25),
+                  blurRadius: 16,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          splashColor: AuraColors.highlight.withValues(alpha: 0.12),
+          highlightColor: Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+            child: AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 220),
+              style: Theme.of(context).textTheme.labelLarge!.copyWith(
+                color: selected ? AuraColors.highlight : palette.muted,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                letterSpacing: 0.2,
+              ),
+              child: Text(label),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
