@@ -26,7 +26,7 @@ class AuraBackground extends StatelessWidget {
               center: const Alignment(-0.9, -1.1),
               radius: 1.3,
               colors: isDark
-                  ? [const Color(0xFF211737), palette.background]
+                  ? [const Color.fromARGB(199, 0, 0, 0), palette.background]
                   : [const Color(0xFFF0EAF8), palette.background],
             ),
           ),
@@ -50,9 +50,15 @@ class AuraBackground extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    palette.background.withValues(alpha: isDark ? 0.12 : 0.24),
-                    palette.background.withValues(alpha: isDark ? 0.48 : 0.58),
+                    palette.background, // top : 100% opaque
+                    palette.background.withValues(
+                      alpha: 0.99,
+                    ), // encore opaque
+                    palette.background.withValues(
+                      alpha: 0.10,
+                    ), // photo pleinement visible
                   ],
+                  stops: const [0.0, 0.16, 0.55],
                 ),
               ),
             ),
