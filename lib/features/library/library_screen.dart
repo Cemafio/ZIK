@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:aura/data/app_provider.dart';
 import 'package:aura/features/artists/artists_manager_screen.dart';
 import 'package:aura/features/artists/data/artist_repository.dart';
 import 'package:aura/features/artists/domain/artist.dart';
 import 'package:aura/shared/widgets/aura_wordmark.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme/aura_theme.dart';
@@ -18,25 +20,24 @@ import 'package:permission_handler/permission_handler.dart';
 import '../player/audio_playback_controller.dart';
 import 'package:just_audio/just_audio.dart';
 
-class LibraryScreen extends StatefulWidget {
+class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({this.initialCategory, super.key});
 
   final String? initialCategory;
 
   @override
-  State<LibraryScreen> createState() => _LibraryScreenState();
+  ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State<LibraryScreen> {
+class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _repository = LocalMusicRepository();
   final _favorites = FavoritesController.instance;
   final _playlistController = PlaylistController.instance;
   late String _category;
   bool _permissionChecked = false;
   bool _hasPermission = false;
-  bool _loading = true;
-  String? _error;
-  List<LocalTrack> _tracks = const [];
+  String? _permissionError;
+  // List<LocalTrack> _tracks = const [];
   static const double _libraryHeaderExtent = 204;
 
   static const _categories = [
@@ -49,7 +50,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   ];
   // Adapte cette ligne à ta façon d'obtenir la Database sqflite existante
   late final ArtistRepository _artistRepository = ArtistRepository();
-  ArtistDirectory _directory = ArtistDirectory.empty;
+  // ArtistDirectory _directory = ArtistDirectory.empty;
+  List<LocalTrack> get _currentTracks =>
+      ref.read(musicListProvider).value ?? const <LocalTrack>[];
 
   @override
   void initState() {
@@ -81,6 +84,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     super.dispose();
   }
 
+  //--------------------[FAVORY BLOCK]--------------------------------
   void _onFavoritesChanged() {
     if (mounted) setState(() {});
   }
@@ -96,6 +100,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
+  //--------------------[PLAY LIST BLOCK]--------------------------------
   Future<void> _createPlaylist() async {
     final name = await _playlistNameDialog(title: 'Create playlist');
     if (!mounted || name == null || name.trim().isEmpty) return;
@@ -176,7 +181,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     UserPlaylist playlist,
   ) async {
     final selected = <int>{};
-    final candidates = _tracks
+    final candidates = _currentTracks
         .where((track) => !playlist.trackIds.contains(track.id))
         .toList(growable: false);
     await showModalBottomSheet<void>(
@@ -271,7 +276,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   .where((item) => item.id == playlist.id)
                   .firstOrNull;
               if (current == null) return const SizedBox.shrink();
-              final byId = {for (final track in _tracks) track.id: track};
+              final byId = {
+                for (final track in _currentTracks) track.id: track,
+              };
               final tracks = current.trackIds
                   .map((id) => byId[id])
                   .whereType<LocalTrack>()
@@ -352,6 +359,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
+  //--------------------[PERMISSION BLOCK]--------------------------------
   Future<void> _checkExistingPermission() async {
     try {
       final granted = await _repository.hasLibraryPermission();
@@ -359,24 +367,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
       setState(() {
         _permissionChecked = true;
         _hasPermission = granted;
-        _loading = granted; // <-- le correctif : pas de loading sans permission
+        // _loading = granted; // <-- le correctif : pas de loading sans permission
       });
-      if (granted) await _scan();
+      // if (granted) await _scan();
     } catch (e, s) {
       debugPrint('AURA permission check failed: $e\n$s');
       if (!mounted) return;
       setState(() {
         _permissionChecked = true;
-        _loading = false;
-        _error = 'AURA could not check access to your music library.\n$e';
+        _permissionError =
+            'AURA could not check access to your music library.\n$e';
       });
     }
   }
 
   Future<void> _requestAccess() async {
     setState(() {
-      _loading = true;
-      _error = null;
+      // _loading = true;
+      _permissionError = null;
     });
     try {
       final granted = await _repository.requestLibraryPermission();
@@ -384,7 +392,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
       setState(() {
         _permissionChecked = true;
         _hasPermission = granted;
-        _loading = false;
       });
       if (granted) {
         await _scan();
@@ -396,41 +403,32 @@ class _LibraryScreenState extends State<LibraryScreen> {
       debugPrint('AURA permission request failed: $e\n$s');
       if (!mounted) return;
       setState(() {
-        _loading = false;
-        _error = 'AURA could not access your music.\n$e';
+        _permissionError = 'AURA could not access your music.\n$e';
       });
     }
   }
 
   Future<void> _scan() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
     try {
-      // Les profils ne doivent jamais empêcher d'afficher la musique.
-      var directory = _directory;
+      // Actualiser les profils d'artistes.
       try {
-        directory = await _artistRepository.directory();
+            final directory = ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
+
+        // final directory = await _artistRepository.directory();
+
+        if (!mounted) return;
+
+        ref.invalidate(artistDirectoryProvider);
       } catch (e, s) {
         debugPrint('AURA artist profiles failed: $e\n$s');
       }
 
-      final tracks = await _repository.scan(directory: directory);
-
       if (!mounted) return;
-      setState(() {
-        _tracks = tracks;
-        _directory = directory;
-        _loading = false;
-      });
+
+      // Relancer le chargement des pistes via Riverpod.
+      ref.invalidate(musicListProvider);
     } catch (e, s) {
       debugPrint('AURA scan failed: $e\n$s');
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = 'AURA could not read the music library.\n$e';
-      });
     }
   }
 
@@ -446,6 +444,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
+  //------------------ IL YA BUGGGGG ICIIIII !!!!!!!!
   Future<void> _playNext(LocalTrack track) async {
     try {
       await AudioPlaybackController.instance.playNext(track);
@@ -462,14 +461,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   String normalizeArtist(String artist) {
-    return artist
-        .trim()
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .toLowerCase();
+    return artist.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
   }
 
   Future<void> _openArtistsManager() async {
-    final names = _tracks.map((t) => t.artist).toSet().toList();
+    final names = _currentTracks.map((track) => track.artist).toSet().toList();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ArtistsManagerScreen(
@@ -481,9 +477,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (!mounted) return;
 
     try {
-      final directory = await _artistRepository.directory();
+      // final directory = await _artistRepository.directory();
       if (!mounted) return;
-      setState(() => _directory = directory);
+      // setState(() => _directory = directory);
+      ref.invalidate(artistDirectoryProvider);
     } catch (e, s) {
       debugPrint('AURA reload artist profiles failed: $e\n$s');
     }
@@ -494,9 +491,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 760;
-    final matchingTracks = _tracks;
+
+    final musicAsync = ref.watch(musicListProvider);
+    final matchingTracks = musicAsync.asData?.value ?? const <LocalTrack>[];
+    final directory =
+          ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
+
     final albums = _groupTracks(matchingTracks, (track) => track.album);
-    final artists = _groupTracks(matchingTracks, (track) => _directory.canonicalName(track.artist));
+    final artists = _groupTracks(
+      matchingTracks,
+      (track) => directory.canonicalName(track.artist),
+    );
     final favoriteTracks = matchingTracks
         .where((track) => _favorites.contains(track.id))
         .toList(growable: false);
@@ -530,13 +535,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                               onPressed: _openArtistsManager,
                               icon: const Icon(Icons.people_alt_rounded),
                               style: IconButton.styleFrom(
-                                backgroundColor: Colors.white.withValues(alpha: 0.06),
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.06,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),
                             IconButton.filledTonal(
                               tooltip: 'Rescan music library',
-                              onPressed: _loading ? null : _scan,
+                              onPressed: musicAsync.isLoading ? null : _scan,
                               icon: const Icon(Icons.refresh_rounded),
                               style: IconButton.styleFrom(
                                 backgroundColor: palette.overlay.withValues(
@@ -547,8 +554,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           ],
                           IconButton.filledTonal(
                             tooltip: 'Search library',
-                            onPressed: () =>
-                                context.push('/library/search', extra: _tracks),
+                            onPressed: () => context.push(
+                              '/library/search',
+                              extra: _currentTracks,
+                            ),
                             icon: const Icon(Icons.search_rounded),
                           ),
 
@@ -598,7 +607,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
         ),
-        if (!_permissionChecked || _loading)
+        if (!_permissionChecked)
           const SliverFillRemaining(
             hasScrollBody: false,
             child: _LoadingLibrary(),
@@ -608,18 +617,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
             hasScrollBody: false,
             child: _PermissionLibrary(onGrant: _requestAccess),
           )
-        else if (_error != null)
+        else if (musicAsync.isLoading)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: _LoadingLibrary(),
+          )
+        else if (musicAsync.hasError)
           SliverFillRemaining(
             hasScrollBody: false,
             child: _LibraryMessage(
               icon: Icons.music_off_rounded,
               title: 'Music could not load',
-              detail: _error!,
+              detail: '${musicAsync.error}',
               action: 'Try again',
-              onAction: _hasPermission ? _scan : _checkExistingPermission,
+              onAction: _scan,
             ),
           )
-        else if (_tracks.isEmpty)
+        else if (matchingTracks.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
             child: _LibraryMessage(
@@ -690,6 +704,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Widget _buildTrackList(List<LocalTrack> tracks) {
+    final directory = ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
+
     if (tracks.isEmpty) {
       return SliverFillRemaining(
         hasScrollBody: false,
@@ -732,7 +748,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 onToggleFavorite: () => _toggleFavorite(tracks[index]),
                 onAddToPlaylist: () => _addToPlaylist(tracks[index]),
                 onPlayNext: () => _playNext(tracks[index]),
-                artistPhoto: _directory.match(tracks[index].artist)?.photoPath,
+                artistPhoto: directory.match(tracks[index].artist)?.photoPath,
               ),
             ),
           ),
@@ -774,7 +790,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
         itemBuilder: (context, index) {
           final playlist = playlists[index];
           final tracks = playlist.trackIds
-              .map((id) => _tracks.where((track) => track.id == id).firstOrNull)
+              .map(
+                (id) =>
+                    _currentTracks.where((track) => track.id == id).firstOrNull,
+              )
               .whereType<LocalTrack>()
               .toList(growable: false);
           return _PlaylistCard(
@@ -796,6 +815,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     Map<String, List<LocalTrack>> collections, {
     required bool isAlbum,
   }) {
+    final directory = ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
     final entries = collections.entries.toList()
       ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
     if (entries.isEmpty) {
@@ -823,16 +843,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
           final entry = entries[index];
           final tracks = entry.value;
           final representative = tracks.first;
-          final count = '${tracks.length} ${tracks.length == 1 ? 'song' : 'songs'}';
+          final count =
+              '${tracks.length} ${tracks.length == 1 ? 'song' : 'songs'}';
           return _CollectionTile(
             imagePath: isAlbum
                 ? representative.artworkPath
-                : _directory.photoFor(entry.key),
+                : directory.photoFor(entry.key),
             title: entry.key,
             subtitle: isAlbum ? '${representative.artist} · $count' : count,
             icon: isAlbum ? Icons.album_outlined : Icons.person_outline_rounded,
           );
-        },      ),
+        },
+      ),
     );
   }
 
@@ -1008,7 +1030,10 @@ class _TrackTile extends StatelessWidget {
               children: [
                 Hero(
                   tag: 'artwork-${track.id}',
-                  child: _Artwork(path: track.artworkPath ?? artistPhoto, size: 48),
+                  child: _Artwork(
+                    path: track.artworkPath ?? artistPhoto,
+                    size: 48,
+                  ),
                 ),
                 const SizedBox(width: 13),
                 Expanded(
@@ -1135,6 +1160,7 @@ class _NowPlayingIndicatorState extends State<_NowPlayingIndicator>
     _controller.dispose();
     super.dispose();
   }
+
   @override
   Widget build(BuildContext context) => SizedBox(
     width: 24,
@@ -1209,20 +1235,18 @@ class _CollectionTile extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: AuraColors.muted),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: AuraColors.muted),
                 ),
               ],
             ),
@@ -1232,6 +1256,7 @@ class _CollectionTile extends StatelessWidget {
     ),
   );
 }
+
 class _Artwork extends StatelessWidget {
   const _Artwork({
     required this.path,

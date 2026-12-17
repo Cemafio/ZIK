@@ -91,11 +91,11 @@ class LocalMusicRepository {
 Future<List<LocalTrack>> scan({ArtistDirectory? directory}) async {
   final profiles = directory ?? ArtistDirectory.empty;
   if (Platform.isAndroid) {
-  final rows = await _androidChannel
+    final rows = await _androidChannel
       .invokeListMethod<dynamic>('queryLocalAudio')
       .timeout(const Duration(seconds: 20));
 
-  return (rows ?? const <dynamic>[])
+    return (rows ?? const <dynamic>[])
       .map((row) => Map<Object?, Object?>.from(row as Map))
       .where((row) => (row['path'] as String? ?? '').isNotEmpty)
       .map((row) {
@@ -106,7 +106,7 @@ Future<List<LocalTrack>> scan({ArtistDirectory? directory}) async {
         return LocalTrack(
           id: row['id'] as int? ?? 0,
           title: title
-              .ifEmpty('Unknown title'),
+            .ifEmpty('Unknown title'),
           // Bloc Android
           artist: _resolveArtist(
             profiles,

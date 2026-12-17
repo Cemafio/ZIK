@@ -653,34 +653,34 @@ String _time(Duration value) {
   return '$minutes:$seconds';
 }
 
-class _ArtworkFallback extends StatelessWidget {
-  const _ArtworkFallback();
+// class _ArtworkFallback extends StatelessWidget {
+//   const _ArtworkFallback();
 
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final palette = AuraPalette.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? [AuraColors.surface, AuraColors.secondary, AuraColors.accent]
-              : [
-                  const Color(0xFFE8DDF7),
-                  palette.raisedSurface,
-                  const Color(0xFFDCE3F6),
-                ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Center(
-        child: Icon(
-          Icons.graphic_eq_rounded,
-          size: 72,
-          color: isDark ? Colors.white70 : AuraColors.accent,
-        ),
-      ),
-    );
-  }
-}
+//   @override
+//   Widget build(BuildContext context) {
+//     final isDark = Theme.of(context).brightness == Brightness.dark;
+//     final palette = AuraPalette.of(context);
+//     return DecoratedBox(
+//       decoration: BoxDecoration(
+//         gradient: LinearGradient(
+//           colors: isDark
+//               ? [AuraColors.surface, AuraColors.secondary, AuraColors.accent]
+//               : [
+//                   const Color(0xFFE8DDF7),
+//                   palette.raisedSurface,
+//                   const Color(0xFFDCE3F6),
+//                 ],
+//           begin: Alignment.topLeft,
+//           end: Alignment.bottomRight,
+//         ),
+//       ),
+//       child: Center(
+//         child: Icon(
+//           Icons.graphic_eq_rounded,
+//           size: 72,
+//           color: isDark ? Colors.white70 : AuraColors.accent,
+//         ),
+//       ),
+//     );
+//   }
+// }

@@ -141,7 +141,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const _SettingsHeader(),
+                    // const _SettingsHeader(),
                     const SizedBox(height: 30),
                     const _SectionTitle('Appearance'),
                     const SizedBox(height: 10),
@@ -621,89 +621,89 @@ class _SectionTitle extends StatelessWidget {
   );
 }
 
-class _SettingsHeader extends StatelessWidget {
-  const _SettingsHeader();
+// class _SettingsHeader extends StatelessWidget {
+//   const _SettingsHeader();
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuraPalette.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: palette.border),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? [const Color(0xFF252039), const Color(0xFF151722)]
-              : [const Color(0xFFECE5FA), const Color(0xFFF8F6FC)],
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'YOUR SPACE',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: AuraColors.highlight,
-                    letterSpacing: 1.8,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 9),
-                Text(
-                  'You',
-                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                    fontSize: 38,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  'Make AURA feel like yours.',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: palette.muted),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [
-                  AuraColors.highlight,
-                  AuraColors.accent,
-                  AuraColors.blue,
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AuraColors.accent.withValues(alpha: 0.3),
-                  blurRadius: 20,
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.person_rounded,
-              color: Colors.white,
-              size: 28,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+//   @override
+//   Widget build(BuildContext context) {
+//     final palette = AuraPalette.of(context);
+//     final dark = Theme.of(context).brightness == Brightness.dark;
+//     return Container(
+//       width: double.infinity,
+//       padding: const EdgeInsets.all(22),
+//       decoration: BoxDecoration(
+//         borderRadius: BorderRadius.circular(26),
+//         border: Border.all(color: palette.border),
+//         gradient: LinearGradient(
+//           begin: Alignment.topLeft,
+//           end: Alignment.bottomRight,
+//           colors: dark
+//               ? [const Color(0xFF252039), const Color(0xFF151722)]
+//               : [const Color(0xFFECE5FA), const Color(0xFFF8F6FC)],
+//         ),
+//       ),
+//       child: Row(
+//         children: [
+//           Expanded(
+//             child: Column(
+//               crossAxisAlignment: CrossAxisAlignment.start,
+//               children: [
+//                 Text(
+//                   'YOUR SPACE',
+//                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
+//                     color: AuraColors.highlight,
+//                     letterSpacing: 1.8,
+//                     fontWeight: FontWeight.w800,
+//                   ),
+//                 ),
+//                 const SizedBox(height: 9),
+//                 Text(
+//                   'You',
+//                   style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+//                     fontSize: 38,
+//                   ),
+//                 ),
+//                 const SizedBox(height: 5),
+//                 Text(
+//                   'Make AURA feel like yours.',
+//                   style: Theme.of(
+//                     context,
+//                   ).textTheme.bodyMedium?.copyWith(color: palette.muted),
+//                 ),
+//               ],
+//             ),
+//           ),
+//           const SizedBox(width: 12),
+//           Container(
+//             width: 58,
+//             height: 58,
+//             decoration: BoxDecoration(
+//               shape: BoxShape.circle,
+//               gradient: LinearGradient(
+//                 colors: [
+//                   AuraColors.highlight,
+//                   AuraColors.accent,
+//                   AuraColors.blue,
+//                 ],
+//               ),
+//               boxShadow: [
+//                 BoxShadow(
+//                   color: AuraColors.accent.withValues(alpha: 0.3),
+//                   blurRadius: 20,
+//                 ),
+//               ],
+//             ),
+//             child: const Icon(
+//               Icons.person_rounded,
+//               color: Colors.white,
+//               size: 28,
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+// }
 
 class _SettingsPanel extends StatelessWidget {
   const _SettingsPanel({required this.child});

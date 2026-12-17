@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:aura/data/app_provider.dart';
 import 'package:aura/features/artists/data/artist_repository.dart';
 import 'package:aura/features/artists/domain/artist.dart';
+import 'package:aura/features/home/widget/shimmer.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme/aura_theme.dart';
@@ -14,28 +17,28 @@ import '../../features/player/listening_history_controller.dart';
 import '../../shared/widgets/aura_wordmark.dart';
 import '../../shared/widgets/section_heading.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _history = ListeningHistoryController.instance;
-  List<LocalTrack> _tracks = const [];
+  // List<LocalTrack> _tracks = const [];
   bool _hasPermission = false;
-  bool _loading = true;
+  bool _permissionChecked = false;
 
-  final _artistRepository = ArtistRepository();
-  ArtistDirectory _directory = ArtistDirectory.empty;
+  // final _artistRepository = ArtistRepository();
+  // ArtistDirectory _directory = ArtistDirectory.empty;
 
   @override
   void initState() {
     super.initState();
     _history.addListener(_onHistoryChanged);
     unawaited(_history.load());
-    unawaited(_loadLibrary());
+    unawaited(_checkPermissionOnly());
   }
 
   @override
@@ -48,40 +51,60 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _loadLibrary() async {
+  /// Permission uniquement — PAS de scan
+  Future<void> _checkPermissionOnly() async {
     try {
-      final repository = LocalMusicRepository();
-      final allowed = await repository.hasLibraryPermission();
-      if (!mounted) return;
-      if (!allowed) {
-        setState(() {
-          _hasPermission = false;
-          _loading = false;
-        });
-        return;
-      }
-
-      // Les profils ne doivent jamais empêcher d'afficher la musique.
-      var directory = _directory;
-      try {
-        directory = await _artistRepository.directory();
-      } catch (e, s) {
-        debugPrint('AURA home artist profiles failed: $e\n$s');
-      }
-
-      final tracks = await repository.scan(directory: directory);
+      final allowed = await LocalMusicRepository().hasLibraryPermission();
       if (!mounted) return;
       setState(() {
-        _tracks = tracks;
-        _directory = directory;
-        _hasPermission = true;
-        _loading = false;
+        _hasPermission = allowed;
+        _permissionChecked = true;
       });
     } catch (e, s) {
-      debugPrint('AURA home load failed: $e\n$s');
-      if (mounted) setState(() => _loading = false);
+      debugPrint('AURA home permission failed: $e\n$s');
+      if (mounted) {
+        setState(() {
+          _hasPermission = false;
+          _permissionChecked = true;
+        });
+      }
     }
   }
+
+  // Future<void> _loadLibrary() async {
+  //   try {
+  //     final repository = LocalMusicRepository();
+  //     final allowed = await repository.hasLibraryPermission();
+  //     if (!mounted) return;
+  //     if (!allowed) {
+  //       setState(() {
+  //         _hasPermission = false;
+  //         _permissionChecked = true;
+  //       });
+  //       return;
+  //     }
+
+  //     // Les profils ne doivent jamais empêcher d'afficher la musique.
+  //     var directory = _directory;
+  //     try {
+  //       directory = await _artistRepository.directory();
+  //     } catch (e, s) {
+  //       debugPrint('AURA home artist profiles failed: $e\n$s');
+  //     }
+
+  //     final tracks = await repository.scan(directory: directory);
+  //     if (!mounted) return;
+  //     setState(() {
+  //       _tracks = tracks;
+  //       _directory = directory;
+  //       _hasPermission = true;
+  //       _permissionChecked = true;
+  //     });
+  //   } catch (e, s) {
+  //     debugPrint('AURA home load failed: $e\n$s');
+  //     if (mounted) setState(() => _permissionChecked = true);
+  //   }
+  // }
 
   Future<void> _play(List<LocalTrack> tracks, int index) async {
     try {
@@ -98,9 +121,18 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      // === données partagées ===
+      final musicAsync = ref.watch(musicListProvider);
+      final tracks = musicAsync.value ?? const <LocalTrack>[];
+      final loading =
+          !_permissionChecked || (_hasPermission && musicAsync.isLoading);
+
+      final directory =
+          ref.watch(artistDirectoryProvider).value ?? ArtistDirectory.empty;
+
       final wide = constraints.maxWidth >= 760;
-      final topArtists = _topArtists(_tracks, _history, _directory);
-      final topSongs = _topSongs(_tracks, _history);
+      final topArtists = _topArtists(tracks, _history, directory);
+      final topSongs = _topSongs(tracks, _history);
 
       return CustomScrollView(
         slivers: [
@@ -125,27 +157,19 @@ class _HomeScreenState extends State<HomeScreen> {
                           _ProfileButton(onTap: () => context.go('/profile')),
                         ],
                       ),
-                      const SizedBox(height: 30),
-                      _HomeWelcome(wide: wide),
-                      const SizedBox(height: 34),
-                      // _FeaturedPanel(
-                      //   onExplore: () => context.go('/discover'),
-                      //   aspectRatio: wide ? 2.7 : 1.9,
-                      // ),
-                      // const SizedBox(height: 34),
+                      const SizedBox(height: 40),
                       SectionHeading(
                         'Your top artists',
                         action: 'All artists',
                         onAction: () => context.go('/library?view=Artists'),
                       ),
-
                       const SizedBox(height: 15),
-                      if (topArtists.isEmpty)
+                      if (loading)
+                        const ArtistRailSkeleton()
+                      else if (topArtists.isEmpty)
                         _CollectionEmpty(
                           icon: Icons.people_outline_rounded,
-                          title: _loading
-                              ? 'Finding your artists…'
-                              : 'Your artists will appear here',
+                          title: 'Your artists will appear here',
                           detail: _hasPermission
                               ? 'Hit Listener builds this collection from artist tags in your local music.'
                               : 'Allow Hit Listener to read your local music to discover its artists.',
@@ -159,6 +183,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           artists: topArtists,
                           onTap: (artist) => _play(artist.tracks, 0),
                         ),
+
                       const SizedBox(height: 30),
                       SectionHeading(
                         'Your top songs',
@@ -166,12 +191,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         onAction: () => context.go('/library'),
                       ),
                       const SizedBox(height: 15),
-                      if (topSongs.isEmpty)
+                      if (loading)
+                        const TopSongsSkeleton()
+                      else if (topSongs.isEmpty)
                         _CollectionEmpty(
                           icon: Icons.equalizer_rounded,
-                          title: _loading
-                              ? 'Finding your most played songs…'
-                              : 'Your top songs will appear here',
+                          title: 'Your top songs will appear here',
                           detail: _hasPermission
                               ? 'Songs you listen to will rise to the top.'
                               : 'Allow Hit Listener to read your local music to build your chart.',
@@ -184,61 +209,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         _TopSongsList(
                           tracks: topSongs,
                           history: _history,
-                          directory: _directory,
+                          directory: directory,
                           onTap: (index) => _play(topSongs, index),
-                        ),                      
+                        ),
                       const SizedBox(height: 34),
-                      // const SectionHeading('Pick up where you left off'),
-                      // const SizedBox(height: 13),
-                      // if (recentlyPlayed.isEmpty)
-                      //   _CollectionEmpty(
-                      //     icon: Icons.history_rounded,
-                      //     title: _loading
-                      //         ? 'Finding your local music…'
-                      //         : 'Your listening history starts here',
-                      //     detail: _hasPermission
-                      //         ? 'Played tracks will appear here.'
-                      //         : 'Allow AURA to read local music from your Library.',
-                      //     action: _hasPermission
-                      //         ? 'Open library'
-                      //         : 'Allow music access',
-                      //     onTap: () => context.go('/library'),
-                      //   )
-                      // else
-                      //   _TrackRail(
-                      //     tracks: recentlyPlayed,
-                      //     onTap: (index) => _play(recentlyPlayed, index),
-                      //   ),
-                      // const SizedBox(height: 32),
-                      // const SectionHeading('Made yours'),
-                      // const SizedBox(height: 13),
-                      // _QuickLinks(
-                      //   onFavorites: () =>
-                      //       context.go('/library?view=Favorites'),
-                      //   onDiscover: () => context.go('/discover'),
-                      // ),
-                      // const SizedBox(height: 32),
-                      // const SectionHeading('Recently added'),
-                      // const SizedBox(height: 13),
-                      // if (recentlyAdded.isEmpty)
-                      //   _CollectionEmpty(
-                      //     icon: Icons.library_music_outlined,
-                      //     title: _loading
-                      //         ? 'Scanning your music…'
-                      //         : 'No recent music found',
-                      //     detail: _hasPermission
-                      //         ? 'New files added to this device appear here first.'
-                      //         : 'Allow access to show music saved on this device.',
-                      //     action: _hasPermission
-                      //         ? 'Open library'
-                      //         : 'Allow music access',
-                      //     onTap: () => context.go('/library'),
-                      //   )
-                      // else
-                      //   _TrackRail(
-                      //     tracks: recentlyAdded,
-                      //     onTap: (index) => _play(recentlyAdded, index),
-                      //   ),
                     ],
                   ),
                 ),
@@ -251,93 +225,12 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 }
 
-class _HomeWelcome extends StatelessWidget {
-  const _HomeWelcome({required this.wide});
-  final bool wide;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuraPalette.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.fromLTRB(wide ? 30 : 22, 24, 20, 24),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: palette.border),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? [const Color(0xFF252039), const Color(0xFF151722)]
-              : [const Color(0xFFECE5FA), const Color(0xFFF8F6FC)],
-        ),
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -8,
-            top: -12,
-            child: Icon(
-              Icons.graphic_eq_rounded,
-              size: wide ? 112 : 88,
-              color: AuraColors.highlight.withValues(alpha: 0.16),
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: AuraColors.highlight,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  Text(
-                    _greeting(),
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: AuraColors.highlight,
-                      letterSpacing: 1.8,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 13),
-              Text(
-                'Settle into\nyour sound.',
-                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                  fontSize: wide ? 46 : 38,
-                  height: 1.02,
-                ),
-              ),
-              const SizedBox(height: 9),
-              Text(
-                'A little space for the music you love.',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: palette.muted),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-String _greeting() {
-  final hour = DateTime.now().hour;
-  if (hour < 12) return 'GOOD MORNING';
-  if (hour < 18) return 'GOOD AFTERNOON';
-  return 'GOOD EVENING';
-}
+// String _greeting() {
+//   final hour = DateTime.now().hour;
+//   if (hour < 12) return 'GOOD MORNING';
+//   if (hour < 18) return 'GOOD AFTERNOON';
+//   return 'GOOD EVENING';
+// }
 
 List<_HomeArtist> _topArtists(
   List<LocalTrack> tracks,
@@ -654,15 +547,16 @@ class _TopSongRow extends StatelessWidget {
   final int rank;
   final int plays;
   final String? artistPhoto;
-  final VoidCallback onTap; 
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
-    final artworkPath = (track.artworkPath != null && track.artworkPath!.isNotEmpty)
+    final artworkPath =
+        (track.artworkPath != null && track.artworkPath!.isNotEmpty)
         ? track.artworkPath
-        : artistPhoto;    
-    
+        : artistPhoto;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
