@@ -28,3 +28,6 @@ HugeIcons.strokeRoundedArrowReloadHorizontal
 HugeIcons.strokeRoundedPlaylist01
 HugeIcons.strokeRoundedPlaySquare
 HugeIcons.strokeRoundedPause
+
+# Pour les video locals:
+flutter pub add video_player chewie

@@ -6,8 +6,17 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
+// ---- 1 IMPORTS : ajoute ceux qui te manquent, en haut du fichier ----------
+import android.content.ContentUris
+import android.graphics.Bitmap
+import android.os.Build
+import android.util.Size
+import java.io.File
+import java.io.FileOutputStream
+
 class MainActivity : AudioServiceActivity() {
     private val audioQueryExecutor = Executors.newSingleThreadExecutor()
+    private val videoExecutor = Executors.newFixedThreadPool(2)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -31,6 +40,38 @@ class MainActivity : AudioServiceActivity() {
                             }
                         }
                     }
+                    "queryLocalVideo" -> {
+                        videoExecutor.execute {
+                            try {
+                                val videos = queryLocalVideo()
+                                runOnUiThread { result.success(videos) }
+                            } catch (error: SecurityException) {
+                                runOnUiThread {
+                                    result.error("VIDEO_PERMISSION_DENIED", "Video library access is required.", null)
+                                }
+                            } catch (error: Exception) {
+                                runOnUiThread {
+                                    result.error("VIDEO_QUERY_FAILED", error.message ?: "Unable to read videos.", null)
+                                }
+                            }
+                        }
+                    }
+                    "videoThumbnail" -> {
+                        val id = call.argument<Number>("id")?.toLong()
+                        if (id == null) {
+                            result.error("BAD_ARGS", "id is required", null)
+                        } else {
+                            videoExecutor.execute {
+                                val path = try {
+                                    videoThumbnail(id)
+                                } catch (error: Exception) {
+                                    null
+                                }
+                                runOnUiThread { result.success(path) }
+                            }
+                        }
+                    }
+                    
                     else -> result.notImplemented()
                 }
             }
@@ -163,5 +204,79 @@ class MainActivity : AudioServiceActivity() {
             }
         }
         return tracks
+    }
+ 
+    private fun queryLocalVideo(): List<Map<String, Any?>> {
+        val projection = arrayOf(
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.TITLE,
+            MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.DURATION,
+            MediaStore.Video.Media.SIZE,
+            MediaStore.Video.Media.WIDTH,
+            MediaStore.Video.Media.HEIGHT,
+            MediaStore.Video.Media.DATA,
+            MediaStore.Video.Media.DATE_ADDED,
+            MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+        )
+        val videos = mutableListOf<Map<String, Any?>>()
+        contentResolver.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            "${MediaStore.Video.Media.DATA} IS NOT NULL AND ${MediaStore.Video.Media.DATA} != '' AND ${MediaStore.Video.Media.DURATION} > 0",
+            null,
+            "${MediaStore.Video.Media.DATE_ADDED} DESC",
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+            val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.TITLE)
+            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+            val durCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+            val widthCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
+            val heightCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
+            val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATA)
+            val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+            val bucketCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+    
+            while (cursor.moveToNext()) {
+                val path = cursor.getString(dataCol) ?: continue
+                videos.add(
+                    mapOf(
+                        "id" to cursor.getLong(idCol),
+                        "title" to cursor.getString(titleCol).orEmpty()
+                            .ifBlank { cursor.getString(nameCol).orEmpty() },
+                        "duration" to cursor.getLong(durCol),
+                        "size" to cursor.getLong(sizeCol),
+                        "width" to cursor.getInt(widthCol),
+                        "height" to cursor.getInt(heightCol),
+                        "path" to path,
+                        "dateAdded" to cursor.getLong(addedCol),
+                        "folder" to cursor.getString(bucketCol).orEmpty(),
+                    ),
+                )
+            }
+        }
+        return videos
+    }    
+    @Suppress("DEPRECATION")
+    private fun videoThumbnail(id: Long): String? {
+        val dir = File(cacheDir, "video_thumbs").apply { mkdirs() }
+        val file = File(dir, "$id.jpg")
+        if (file.exists() && file.length() > 0) return file.absolutePath
+    
+        val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+        val bitmap: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            contentResolver.loadThumbnail(uri, Size(480, 270), null)
+        } else {
+            MediaStore.Video.Thumbnails.getThumbnail(
+                contentResolver,
+                id,
+                MediaStore.Video.Thumbnails.MINI_KIND,
+                null,
+            )
+        }
+        if (bitmap == null) return null
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        return file.absolutePath
     }
 }

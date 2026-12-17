@@ -1,3 +1,4 @@
+import 'package:aura/features/video/videos_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -24,7 +25,7 @@ final auraRouter = GoRouter(
         GoRoute(
           path: '/discover',
           name: 'discover',
-          pageBuilder: (context, state) => _page(state, const DiscoverScreen()),
+          pageBuilder: (context, state) => _page(state, const VideosScreen()),
         ),
         GoRoute(
           path: '/library',

@@ -17,7 +17,7 @@ class AuraWordmark extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           image: const DecorationImage(
-            image: AssetImage('assets/images/logoowny.jpg'),
+            image: AssetImage('assets/images/logoowny_2.jpg'),
             fit: BoxFit.cover
           ),
 
@@ -33,7 +33,7 @@ class AuraWordmark extends StatelessWidget {
       Text(
         'Owny',
         style: TextStyle(
-          fontSize: compact ? 15 : 17,
+          fontSize: compact ? 18 : 20,
           fontWeight: FontWeight.w800,
           letterSpacing: 3.2,
         ),
