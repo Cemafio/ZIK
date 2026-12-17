@@ -88,90 +88,139 @@ class LocalMusicRepository {
     return 'Unknown artist';
   }
 
-Future<List<LocalTrack>> scan({ArtistDirectory? directory}) async {
-  final profiles = directory ?? ArtistDirectory.empty;
-  if (Platform.isAndroid) {
-    final rows = await _androidChannel
-      .invokeListMethod<dynamic>('queryLocalAudio')
-      .timeout(const Duration(seconds: 20));
+  Future<List<LocalTrack>> scan({ArtistDirectory? directory}) async {
+    final profiles = directory ?? ArtistDirectory.empty;
+    if (Platform.isAndroid) {
+      final rows = await _androidChannel
+          .invokeListMethod<dynamic>('queryLocalAudio')
+          .timeout(const Duration(seconds: 20));
 
-    return (rows ?? const <dynamic>[])
-      .map((row) => Map<Object?, Object?>.from(row as Map))
-      .where((row) => (row['path'] as String? ?? '').isNotEmpty)
-      .map((row) {
-        final artist = (row['artist'] as String? ?? '').trim();
-        final albumArtist = (row['albumArtist'] as String? ?? '').trim();
-        final title = (row['title'] as String? ?? '').trim();
+      final tracks = (rows ?? const <dynamic>[])
+          .map((row) => Map<Object?, Object?>.from(row as Map))
+          .where((row) => (row['path'] as String? ?? '').isNotEmpty)
+          .map<LocalTrack?>((row) {
+            // id null → entrée douteuse, on la rejette
+            if (row['id'] == null) return null;
 
-        return LocalTrack(
-          id: row['id'] as int? ?? 0,
-          title: title
-            .ifEmpty('Unknown title'),
-          // Bloc Android
-          artist: _resolveArtist(
-            profiles,
-            artist,
-            albumArtist,
-            path: row['path'] as String,
-            title: (row['title'] as String? ?? '').trim(),
-          ),
+            final artist = (row['artist'] as String? ?? '').trim();
+            final albumArtist = (row['albumArtist'] as String? ?? '').trim();
+            final title = (row['title'] as String? ?? '').trim();
 
-          album: (row['album'] as String? ?? '')
-              .trim()
-              .ifEmpty('Unknown album'),
-          albumArtist: albumArtist.isEmpty ? null : albumArtist,
-          duration: Duration(
-            milliseconds: row['duration'] as int? ?? 0,
-          ),
-          path: row['path'] as String,
-          genre: row['genre'] as String?,
-          dateAdded: switch (row['dateAdded']) {
-            final int seconds => DateTime.fromMillisecondsSinceEpoch(
-                seconds * 1000,
+            return LocalTrack(
+              id: row['id'] as int,
+              title: title.ifEmpty('Unknown title'),
+              artist: _resolveArtist(
+                profiles,
+                artist,
+                albumArtist,
+                path: row['path'] as String,
+                title: title,
               ),
-            _ => null,
-          },
-          artworkPath: row['artworkPath'] as String?,
-        );
-      })          
-      .toList(growable: false);
-  }
+              album: (row['album'] as String? ?? '').trim().ifEmpty(
+                'Unknown album',
+              ),
+              albumArtist: albumArtist.isEmpty ? null : albumArtist,
+              duration: Duration(milliseconds: row['duration'] as int? ?? 0),
+              path: row['path'] as String,
+              genre: row['genre'] as String?,
+              dateAdded: switch (row['dateAdded']) {
+                final int seconds => DateTime.fromMillisecondsSinceEpoch(
+                  seconds * 1000,
+                ),
+                _ => null,
+              },
+              artworkPath: row['artworkPath'] as String?,
+            );
+          })
+          .whereType<LocalTrack>() // ← jette les null + re-type en LocalTrack
+          .toList(growable: false);
 
-  final audio = await _mediaQuery.queryAudios(
-    options: const AudioQueryOptions(
-      sortType: AudioSortType.title,
-      sortOrder: SortOrder.ascending,
-      includeMusic: true,
-    ),
-  );
+      return _sanitize(tracks);
+    }
 
-  return audio
-    .where((item) => item.data.isNotEmpty)
-    .map(
-      (item) => LocalTrack(
-        id: item.id,
-        title: item.title.trim().isEmpty
-            ? item.displayName
-            : item.title.trim(),
-        artist: _resolveArtist(
-          profiles,
-          item.artist,
-          '',
-          path: item.data,
-          title: item.title,
-        ),
-        album: item.album.trim().isEmpty
-            ? 'Unknown album'
-            : item.album.trim(),
-        duration: Duration(milliseconds: item.duration),
-        path: item.data,
-        artworkPath: item.artwork,
+    final audio = await _mediaQuery.queryAudios(
+      options: const AudioQueryOptions(
+        sortType: AudioSortType.title,
+        sortOrder: SortOrder.ascending,
+        includeMusic: true,
       ),
-    )
-    .toList(growable: false);
+    );
+
+    final tracks = audio
+        .where((item) => item.data.isNotEmpty)
+        .map(
+          (item) => LocalTrack(
+            id: item.id,
+            title: item.title.trim().isEmpty
+                ? item.displayName
+                : item.title.trim(),
+            artist: _resolveArtist(
+              profiles,
+              item.artist,
+              '',
+              path: item.data,
+              title: item.title,
+            ),
+            album: item.album.trim().isEmpty
+                ? 'Unknown album'
+                : item.album.trim(),
+            duration: Duration(milliseconds: item.duration),
+            path: item.data,
+            artworkPath: item.artwork,
+          ),
+        )
+        .toList(growable: false);
+
+    return _sanitize(tracks);
   }
 }
 
 extension on String {
   String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}
+
+List<LocalTrack> _sanitize(List<LocalTrack> tracks) {
+  // 1) Entrées cassées : pas de chemin ou pas de durée = inutilisable.
+  final playable = tracks
+      .where((t) => t.path.isNotEmpty && t.duration > Duration.zero)
+      .toList(growable: false);
+
+  // 2) Même chemin indexé 2x -> on garde la meilleure version.
+  final byPath = <String, LocalTrack>{};
+  for (final t in playable) {
+    final prev = byPath[t.path];
+    byPath[t.path] = prev == null ? t : _pickBetter(prev, t);
+  }
+
+  // 3) Même piste logique (titre + artiste + album) -> on dédoublonne.
+  //    C'est ce qui supprime la copie corrompue à durée 00:00.
+  final byKey = <String, LocalTrack>{};
+  for (final t in byPath.values) {
+    final key =
+        '${t.title.trim().toLowerCase()}|'
+        '${t.artist.trim().toLowerCase()}|'
+        '${t.album.trim().toLowerCase()}';
+    final prev = byKey[key];
+    byKey[key] = prev == null ? t : _pickBetter(prev, t);
+  }
+
+  return byKey.values.toList(growable: false);
+}
+
+LocalTrack _pickBetter(LocalTrack a, LocalTrack b) {
+  // 1) Durée valide > durée nulle.
+  final aValid = a.duration > Duration.zero;
+  final bValid = b.duration > Duration.zero;
+  if (aValid != bValid) return aValid ? a : b;
+
+  // 2) Avec pochette > sans pochette.
+  final aArt = a.artworkPath?.isNotEmpty == true;
+  final bArt = b.artworkPath?.isNotEmpty == true;
+  if (aArt != bArt) return aArt ? a : b;
+
+  // 3) La plus longue = probablement le fichier complet.
+  if (a.duration != b.duration) return a.duration > b.duration ? a : b;
+
+  // 4) ID MediaStore le plus récent (entrée la plus fraîche).
+  return a.id >= b.id ? a : b;
 }
