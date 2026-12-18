@@ -108,44 +108,6 @@ class _PlayerView extends StatelessWidget {
             SafeArea(
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'Close player',
-                          onPressed: () => context.pop(),
-                          icon: const HugeIcon(
-                            icon: HugeIcons.strokeRoundedArrowDown01,
-                          ),
-                        ),
-                        const Spacer(),
-                        Column(
-                          children: [
-                            Text(
-                              'NOW PLAYING',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: AuraColors.highlight,
-                                    letterSpacing: 2.2,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text('From your library'),
-                          ],
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          tooltip: 'Playback queue',
-                          onPressed: () => _showQueue(context),
-                          icon: const HugeIcon(
-                            icon: HugeIcons.strokeRoundedListMusic,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                   const Spacer(flex: 2),
                   Hero(
                     tag: 'artwork-${track.id}',
@@ -317,10 +279,63 @@ class _PlayerView extends StatelessWidget {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
                       ],
                     ),
                   ),
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Close player',
+                          onPressed: () => context.pop(),
+                          icon: const HugeIcon(
+                            icon: HugeIcons.strokeRoundedArrowDown01,
+                          ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          // width: 150,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.surface.withValues(alpha: 0.72),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(color: palette.border),
+                          ),
+                          child: Row(
+                            children: [
+                              const HugeIcon(
+                                icon:  HugeIcons.strokeRoundedAppleMusic, 
+                                size: 20
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                "Parole",
+                                style: TextStyle(
+                                  color: palette.muted,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: 'Playback queue',
+                          onPressed: () => _showQueue(context),
+                          icon: const HugeIcon(
+                            icon: HugeIcons.strokeRoundedListMusic,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                 ],
               ),
             ),

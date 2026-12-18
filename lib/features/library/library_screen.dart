@@ -10,6 +10,7 @@ import 'package:aura/shared/widgets/aura_wordmark.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../../app/theme/aura_theme.dart';
 import 'data/local_music_repository.dart';
@@ -851,7 +852,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 : directory.photoFor(entry.key),
             title: entry.key,
             subtitle: isAlbum ? '${representative.artist} · $count' : count,
-            icon: isAlbum ? Icons.album_outlined : Icons.person_outline_rounded,
+            icon: isAlbum ? const HugeIcon(icon: HugeIcons.strokeRoundedAlbum) : const HugeIcon(icon: HugeIcons.strokeRoundedUser),
           );
         },
       ),
@@ -1212,7 +1213,7 @@ class _CollectionTile extends StatelessWidget {
   final String? imagePath;
   final String title;
   final String subtitle;
-  final IconData icon;
+  final Widget icon;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -1261,11 +1262,11 @@ class _Artwork extends StatelessWidget {
   const _Artwork({
     required this.path,
     required this.size,
-    this.fallbackIcon = Icons.music_note_rounded,
+    this.fallbackIcon = const HugeIcon(icon: HugeIcons.strokeRoundedMusic3),
   });
   final String? path;
   final double size;
-  final IconData fallbackIcon;
+  final Widget fallbackIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -1447,18 +1448,20 @@ class _PlaylistCover extends StatelessWidget {
 
 class _ArtworkFallback extends StatelessWidget {
   const _ArtworkFallback({required this.icon});
-  final IconData icon;
+  final Widget icon;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(10),
     decoration: const BoxDecoration(
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xFF252833), Color(0xFF171A23)],
+        colors: [Color.fromARGB(0, 37, 40, 51), Color.fromARGB(0, 23, 26, 35)],
       ),
     ),
-    child: Icon(icon, color: const Color(0xFFBBC1D4)),
+    child: icon
+    // child: Icon(icon, color: const Color(0xFFBBC1D4)),
   );
 }
 

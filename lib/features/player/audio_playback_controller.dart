@@ -16,6 +16,94 @@ class AudioPlaybackController extends BaseAudioHandler {
     _publishPlaybackState();
   }
 
+  // Files d'attente
+  List<MediaItem> _linearQueue = [];
+  List<MediaItem> _shuffledQueue = [];
+  bool _isShuffled = false;
+
+  // Pour suivre le cycle actuel
+  int _shuffleCycle = 0;
+  final Map<int, Set<int>> _playedInCycle = {}; // cy
+
+  void _initializeQueues(List<MediaItem> items) {
+    _linearQueue = List.from(items);
+    _shuffledQueue = List.from(items)..shuffle();
+    _playedInCycle.clear();
+    _shuffleCycle = 0;
+    _playedInCycle[0] = {};
+    _loadActiveQueue();
+    _setupShuffleCycleListener();
+  }
+
+  Future<void> _loadActiveQueue({int? initialIndex}) async {
+    final targetQueue = _isShuffled ? _shuffledQueue : _linearQueue;
+    final sources = targetQueue
+        .map((item) => AudioSource.uri(Uri.parse(item.id), tag: item))
+        .toList();
+
+    await player.setAudioSource(
+      ConcatenatingAudioSource(children: sources),
+      initialIndex: initialIndex,
+    );
+
+    // Met à jour la file exposée à audio_service
+    queue.add(targetQueue);
+  }
+
+  @override
+  @override
+  Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
+    final wasShuffled = _isShuffled;
+    _isShuffled = shuffleMode == AudioServiceShuffleMode.all;
+
+    if (wasShuffled == _isShuffled) return;
+
+    // ✅ Récupère le MediaItem courant via sequenceState
+    final currentItem = player.sequenceState?.currentSource?.tag as MediaItem?;
+    final currentPosition = player.position;
+
+    await _loadActiveQueue();
+
+    if (currentItem != null) {
+      final targetQueue = _isShuffled ? _shuffledQueue : _linearQueue;
+      final newIndex = targetQueue.indexWhere(
+        (item) => item.id == currentItem.id,
+      );
+      if (newIndex != -1) {
+        await player.seek(currentPosition, index: newIndex);
+        if (player.playing) await player.play();
+      }
+    }
+
+    await super.setShuffleMode(shuffleMode);
+    _publishPlaybackState();
+  }
+
+  // À appeler une fois dans le constructeur ou l'init de ton handler
+  void _setupShuffleCycleListener() {
+    player.processingStateStream.listen((state) {
+      if (state == ProcessingState.completed && _isShuffled) {
+        _handleShuffleCycleEnd();
+      }
+    });
+  }
+
+  void _handleShuffleCycleEnd() {
+    // Tous les morceaux du cycle actuel ont été joués
+    _shuffleCycle++;
+    _playedInCycle[_shuffleCycle] = {};
+
+    // Régénère un nouvel ordre pour le cycle suivant
+    _shuffledQueue = List.from(_linearQueue)..shuffle();
+
+    // Recharge la file shuffle (sans index initial -> commence au début)
+    // On attend que l'utilisateur relance, ou on enchaîne automatiquement.
+    // Pour un enchaînement automatique :
+    _loadActiveQueue().then((_) {
+      player.play(); // Relance la lecture
+    });
+  }
+
   static final instance = AudioPlaybackController._();
 
   final AudioPlayer player = AudioPlayer();
@@ -137,10 +225,9 @@ class AudioPlaybackController extends BaseAudioHandler {
       .then((_) => _publishPlaybackState());
 
   @override
-  Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) => player
-      .setShuffleModeEnabled(shuffleMode != AudioServiceShuffleMode.none)
-      .then((_) => _publishPlaybackState());
-
+  // Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) => player
+  //     .setShuffleModeEnabled(shuffleMode != AudioServiceShuffleMode.none)
+  //     .then((_) => _publishPlaybackState());
   Future<void> setPlaybackSpeed(double speed) => setSpeed(speed);
 
   Future<void> moveQueueItem(int oldIndex, int newIndex) async {
