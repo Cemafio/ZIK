@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
+import 'package:aura/features/equaliseur/equaliseur_screen.dart';
 import 'package:aura/shared/widgets/disk.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -191,8 +192,8 @@ class _PlayerView extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             StreamBuilder<bool>(
-                              stream: playback.player.shuffleModeEnabledStream,
-                              initialData: playback.player.shuffleModeEnabled,
+                              stream: playback.shuffleStream,
+                              initialData: playback.isShuffled,
                               builder: (context, state) => IconButton(
                                 tooltip: 'Shuffle',
                                 color: state.data == true
@@ -309,8 +310,8 @@ class _PlayerView extends StatelessWidget {
                           child: Row(
                             children: [
                               const HugeIcon(
-                                icon:  HugeIcons.strokeRoundedAppleMusic, 
-                                size: 20
+                                icon: HugeIcons.strokeRoundedAppleMusic,
+                                size: 20,
                               ),
                               const SizedBox(width: 12),
                               Text(
@@ -324,6 +325,47 @@ class _PlayerView extends StatelessWidget {
                             ],
                           ),
                         ),
+                        const Spacer(),
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const EqualizerScreen(),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            // width: 150,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.surface.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Row(
+                              children: [
+                                const HugeIcon(
+                                  icon: HugeIcons.strokeRoundedSlidersVertical,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  "Equalizer",
+                                  style: TextStyle(
+                                    color: palette.muted,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // HugeIcons.strokeRoundedSlidersVertical
                         const Spacer(),
                         IconButton(
                           tooltip: 'Playback queue',
